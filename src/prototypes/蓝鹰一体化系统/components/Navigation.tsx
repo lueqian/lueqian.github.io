@@ -22,12 +22,13 @@ import {
   BranchesOutlined,
   SettingOutlined,
   DownOutlined,
+  RightOutlined,
   AppstoreOutlined,
   SyncOutlined,
   LineChartOutlined,
   BarChartOutlined,
 } from '@ant-design/icons';
-import { Tooltip } from 'antd';
+import { Tooltip, Popover } from 'antd';
 
 export interface NavigationProps {
   activeKey: string;
@@ -36,11 +37,19 @@ export interface NavigationProps {
   onCollapse: (collapsed: boolean) => void;
 }
 
+interface SubMenuItem {
+  key: string;
+  label: string;
+  icon?: React.ReactNode;
+  tag?: string;
+}
+
 interface MenuItem {
   key: string;
   label: string;
   icon: React.ReactNode;
   tag?: string;
+  children?: SubMenuItem[];
 }
 
 // 顶部【核心场景演示】专用目录
@@ -87,11 +96,41 @@ const scenarioMenuItems: MenuItem[] = [
     icon: <LineChartOutlined style={{ color: '#1677ff' }} />,
     tag: '场景 7',
   },
+  {
+    key: 'scenario-joint-bottom-up',
+    label: '基层直报与跨网审批',
+    icon: <SecurityScanOutlined style={{ color: '#722ed1' }} />,
+    tag: '场景 8',
+  },
+  {
+    key: 'scenario-joint-top-down',
+    label: '情指指令免审直派',
+    icon: <ThunderboltOutlined style={{ color: '#ff4d4f' }} />,
+    tag: '场景 9',
+  },
 ];
 
-// 既有系统标准业务功能
+// 既有系统标准业务功能（警舆同处解耦为二级菜单）
 const standardMenuItems: MenuItem[] = [
-  { key: 'police-opinion-joint', label: '警舆同处', icon: <SecurityScanOutlined /> },
+  {
+    key: 'police-opinion-joint-group',
+    label: '警舆同处',
+    icon: <SecurityScanOutlined />,
+    children: [
+      {
+        key: 'ai-opinion-detect',
+        label: 'AI识警',
+        icon: <RadarChartOutlined style={{ fontSize: 13 }} />,
+        tag: '互联网端',
+      },
+      {
+        key: 'police-opinion-joint',
+        label: '警舆同处',
+        icon: <SecurityScanOutlined style={{ fontSize: 13 }} />,
+        tag: '情指协同',
+      },
+    ],
+  },
   { key: 'manual-report', label: '手工上报', icon: <EditOutlined /> },
   { key: 'source-control', label: '源头防控', icon: <SafetyOutlined /> },
   { key: 'source-control-cq', label: '源头防控（cq）', icon: <SafetyOutlined /> },
@@ -114,9 +153,14 @@ const Navigation: React.FC<NavigationProps> = ({
   collapsed,
   onCollapse,
 }) => {
-  const isStandardActive = standardMenuItems.some((item) => item.key === activeKey);
+  const isStandardActive = standardMenuItems.some(
+    (item) => item.key === activeKey || (item.children && item.children.some((c) => c.key === activeKey))
+  );
   // 默认折叠业务功能模块，聚焦场景闭环演示；若选中的是既有业务模块则自动展开
   const [standardCollapsed, setStandardCollapsed] = useState<boolean>(!isStandardActive);
+
+  // 警舆同处二级菜单展开状态（默认展开）
+  const [jointSubmenuOpen, setJointSubmenuOpen] = useState<boolean>(true);
 
   return (
     <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
@@ -208,17 +252,98 @@ const Navigation: React.FC<NavigationProps> = ({
         {/* 展开时展示业务功能列表 */}
         {!collapsed && !standardCollapsed && (
           <div className="standard-menu-items-container">
-            {standardMenuItems.map((item) => (
-              <div
-                key={item.key}
-                className={`menu-item ${activeKey === item.key ? 'active' : ''}`}
-                onClick={() => onSelect(item.key)}
-                style={{ padding: '9px 14px 9px 24px' }}
-              >
-                <span className="menu-icon" style={{ minWidth: 20, marginRight: 8 }}>{item.icon}</span>
-                <span className="menu-label">{item.label}</span>
-              </div>
-            ))}
+            {standardMenuItems.map((item) => {
+              // 带有二级子菜单的项（如警舆同处）
+              if (item.children && item.children.length > 0) {
+                const isChildActive = item.children.some((c) => c.key === activeKey);
+                return (
+                  <div key={item.key} className="submenu-group">
+                    <div
+                      className={`menu-item submenu-parent ${isChildActive ? 'parent-active' : ''}`}
+                      onClick={() => setJointSubmenuOpen(!jointSubmenuOpen)}
+                      style={{
+                        padding: '9px 14px 9px 24px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        cursor: 'pointer',
+                        color: isChildActive ? '#1677ff' : '#262626',
+                        fontWeight: isChildActive ? 600 : 'normal',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center' }}>
+                        <span className="menu-icon" style={{ minWidth: 20, marginRight: 8 }}>{item.icon}</span>
+                        <span className="menu-label">{item.label}</span>
+                      </div>
+                      <span style={{ fontSize: 10, color: '#94a3b8', display: 'flex', alignItems: 'center' }}>
+                        <DownOutlined
+                          style={{
+                            transform: jointSubmenuOpen ? 'rotate(0deg)' : 'rotate(-90deg)',
+                            transition: 'transform 0.2s',
+                          }}
+                        />
+                      </span>
+                    </div>
+
+                    {/* 二级子菜单列表 */}
+                    {jointSubmenuOpen && (
+                      <div className="submenu-children-list" style={{ background: '#f8fafc', padding: '2px 0' }}>
+                        {item.children.map((sub) => {
+                          const isSubActive = activeKey === sub.key;
+                          return (
+                            <div
+                              key={sub.key}
+                              className={`menu-item submenu-child ${isSubActive ? 'active' : ''}`}
+                              onClick={() => onSelect(sub.key)}
+                              style={{
+                                padding: '8px 14px 8px 44px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                fontSize: 13,
+                                ...(isSubActive
+                                  ? { background: '#e6f4ff', color: '#1677ff', fontWeight: 600 }
+                                  : { color: '#4b5563' }),
+                              }}
+                            >
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                {sub.icon && <span style={{ color: isSubActive ? '#1677ff' : '#64748b' }}>{sub.icon}</span>}
+                                <span>{sub.label}</span>
+                              </div>
+                              {sub.tag && (
+                                <span
+                                  style={{
+                                    fontSize: 10,
+                                    padding: '1px 5px',
+                                    borderRadius: 3,
+                                    background: isSubActive ? '#bae0ff' : '#e2e8f0',
+                                    color: isSubActive ? '#0958d9' : '#64748b',
+                                  }}
+                                >
+                                  {sub.tag}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+
+              return (
+                <div
+                  key={item.key}
+                  className={`menu-item ${activeKey === item.key ? 'active' : ''}`}
+                  onClick={() => onSelect(item.key)}
+                  style={{ padding: '9px 14px 9px 24px' }}
+                >
+                  <span className="menu-icon" style={{ minWidth: 20, marginRight: 8 }}>{item.icon}</span>
+                  <span className="menu-label">{item.label}</span>
+                </div>
+              );
+            })}
           </div>
         )}
 
@@ -234,17 +359,71 @@ const Navigation: React.FC<NavigationProps> = ({
                 <AppstoreOutlined />
               </div>
             </Tooltip>
-            {!standardCollapsed && standardMenuItems.map((item) => (
-              <Tooltip key={item.key} placement="right" title={item.label}>
-                <div
-                  className={`menu-item ${activeKey === item.key ? 'active' : ''}`}
-                  onClick={() => onSelect(item.key)}
-                  style={{ justifyContent: 'center' }}
-                >
-                  <span className="menu-icon">{item.icon}</span>
-                </div>
-              </Tooltip>
-            ))}
+            {!standardCollapsed && standardMenuItems.map((item) => {
+              if (item.children && item.children.length > 0) {
+                const isChildActive = item.children.some((c) => c.key === activeKey);
+                return (
+                  <Popover
+                    key={item.key}
+                    placement="rightTop"
+                    trigger="hover"
+                    content={
+                      <div style={{ padding: '4px 0', minWidth: 150 }}>
+                        <div style={{ padding: '4px 10px', fontSize: 12, fontWeight: 600, color: '#8c8c8c', borderBottom: '1px solid #f0f0f0', marginBottom: 4 }}>
+                          {item.label}
+                        </div>
+                        {item.children.map((sub) => {
+                          const isSubActive = activeKey === sub.key;
+                          return (
+                            <div
+                              key={sub.key}
+                              onClick={() => onSelect(sub.key)}
+                              style={{
+                                padding: '7px 10px',
+                                fontSize: 13,
+                                cursor: 'pointer',
+                                borderRadius: 4,
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                background: isSubActive ? '#e6f4ff' : 'transparent',
+                                color: isSubActive ? '#1677ff' : '#262626',
+                                fontWeight: isSubActive ? 600 : 'normal',
+                              }}
+                            >
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                {sub.icon}
+                                <span>{sub.label}</span>
+                              </div>
+                              {sub.tag && <span style={{ fontSize: 10, color: '#8c8c8c' }}>{sub.tag}</span>}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    }
+                  >
+                    <div
+                      className={`menu-item ${isChildActive ? 'active' : ''}`}
+                      style={{ justifyContent: 'center' }}
+                    >
+                      <span className="menu-icon">{item.icon}</span>
+                    </div>
+                  </Popover>
+                );
+              }
+
+              return (
+                <Tooltip key={item.key} placement="right" title={item.label}>
+                  <div
+                    className={`menu-item ${activeKey === item.key ? 'active' : ''}`}
+                    onClick={() => onSelect(item.key)}
+                    style={{ justifyContent: 'center' }}
+                  >
+                    <span className="menu-icon">{item.icon}</span>
+                  </div>
+                </Tooltip>
+              );
+            })}
           </div>
         )}
       </div>

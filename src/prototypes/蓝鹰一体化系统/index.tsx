@@ -9,6 +9,7 @@ import EmergencyResponse from './pages/EmergencyResponse';
 import ReviewSummary from './pages/ReviewSummary';
 import Toolbox from './pages/Toolbox';
 import PoliceOpinionJoint from './pages/PoliceOpinionJoint';
+import PoliceOpinionCommandJoint from './pages/PoliceOpinionCommandJoint';
 import PeopleDatabase from './pages/PeopleDatabase';
 import StabilityMaintenance from './pages/StabilityMaintenance';
 import PublicationsManagement from './pages/PublicationsManagement';
@@ -28,6 +29,8 @@ import ScenarioSecondaryDispatch from './pages/ScenarioSecondaryDispatch';
 import ScenarioCrossTenantConfig from './pages/ScenarioCrossTenantConfig';
 import ScenarioJointDisposalFailure from './pages/ScenarioJointDisposalFailure';
 import ScenarioSourceControlBuzz from './pages/ScenarioSourceControlBuzz';
+import ScenarioJointBottomUp from './pages/ScenarioJointBottomUp';
+import ScenarioJointTopDown from './pages/ScenarioJointTopDown';
 import ScenarioLayout from './components/ScenarioLayout';
 import { AnnotationProvider, AnnotationBoard } from '@/common/Annotation';
 import { DirectiveProvider, useDirectiveState } from './context/DirectiveStateContext';
@@ -56,6 +59,9 @@ export type PageKey =
   | 'scenario-joint-disposal-failure'
   | 'scenario-weighted-buzz'
   | 'scenario-basic-buzz'
+  | 'scenario-joint-bottom-up'
+  | 'scenario-joint-top-down'
+  | 'ai-opinion-detect'
   | 'police-opinion-joint'
   | 'manual-report'
   | 'source-control'
@@ -161,8 +167,22 @@ const BlueEagleIntegratedSystem = forwardRef<AxureHandle, AxureProps>(function B
             <ScenarioSourceControlBuzz initialScenario="basic" />
           </ScenarioLayout>
         );
+      case 'scenario-joint-bottom-up':
+        return (
+          <ScenarioLayout scenarioKey="scenario-joint-bottom-up">
+            <ScenarioJointBottomUp />
+          </ScenarioLayout>
+        );
+      case 'scenario-joint-top-down':
+        return (
+          <ScenarioLayout scenarioKey="scenario-joint-top-down">
+            <ScenarioJointTopDown />
+          </ScenarioLayout>
+        );
+      case 'ai-opinion-detect':
+        return <PoliceOpinionJoint mode="ai-detect" />;
       case 'police-opinion-joint':
-        return <PoliceOpinionJoint />;
+        return <PoliceOpinionCommandJoint />;
       case 'manual-report':
         return <ManualReport onBack={() => setActivePage('police-opinion-joint')} />;
       case 'source-control':

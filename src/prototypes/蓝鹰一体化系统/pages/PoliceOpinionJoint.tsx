@@ -527,7 +527,11 @@ const mockPosts: PostItem[] = [
   },
 ];
 
-const PoliceOpinionJoint: React.FC = () => {
+export interface PoliceOpinionJointProps {
+  mode?: 'ai-detect' | 'police-joint';
+}
+
+const PoliceOpinionJoint: React.FC<PoliceOpinionJointProps> = ({ mode = 'police-joint' }) => {
   // ==================== Navigation States ====================
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
 
@@ -543,6 +547,13 @@ const PoliceOpinionJoint: React.FC = () => {
 
   // ==================== Event Details States ====================
   const [currentStep, setCurrentStep] = useState<'detail' | 'control' | 'handle' | 'report' | 'review'>('detail');
+
+  // 严格权限与端侧页签过滤：互联网端(ai-detect)仅展示详情与布控
+  useEffect(() => {
+    if (mode === 'ai-detect' && ['handle', 'report', 'review'].includes(currentStep)) {
+      setCurrentStep('detail');
+    }
+  }, [mode, currentStep]);
   const [currentDetailTab, setCurrentDetailTab] = useState<'warn' | 'control' | 'person'>('warn');
   const [sentimentFilter, setSentimentFilter] = useState({ positive: true, neutral: true, negative: true });
   const [activePlatform, setActivePlatform] = useState('全部');
@@ -1449,6 +1460,29 @@ const PoliceOpinionJoint: React.FC = () => {
 
   return (
     <div className="police-opinion-joint-container">
+      {mode === 'ai-detect' && (
+        <div
+          style={{
+            margin: '0 0 14px 0',
+            padding: '10px 16px',
+            background: '#eff6ff',
+            border: '1px solid #bfdbfe',
+            borderRadius: 8,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <RadarChartOutlined style={{ color: '#1677ff', fontSize: 16 }} />
+            <span style={{ fontWeight: 600, color: '#1e3a8a' }}>AI 识警 · 互联网端自主识警与巡查中心</span>
+            <Tag color="blue">互联网端</Tag>
+          </div>
+          <span style={{ fontSize: 12, color: '#64748b' }}>
+            沿用现有自主上报与全网识警监测流程 · 警舆同处跨网审批已移至二级【警舆同处】
+          </span>
+        </div>
+      )}
       {/* ================================================================ */}
       {/* 1. HOMEPAGE VIEW (EVENT LIST)                                    */}
       {/* ================================================================ */}
@@ -1549,15 +1583,17 @@ const PoliceOpinionJoint: React.FC = () => {
                 >
                   防控指令
                 </Button>
-                <Badge count={pendingCount} offset={[-8, 8]} style={{ boxShadow: '0 0 0 1px #fff' }}>
-                  <Button 
-                    icon={<CheckOutlined />} 
-                    className="action-purple-btn"
-                    onClick={() => setApprovalOpen(true)}
-                  >
-                    审批中心
-                  </Button>
-                </Badge>
+                {mode !== 'ai-detect' && (
+                  <Badge count={pendingCount} offset={[-8, 8]} style={{ boxShadow: '0 0 0 1px #fff' }}>
+                    <Button 
+                      icon={<CheckOutlined />} 
+                      className="action-purple-btn"
+                      onClick={() => setApprovalOpen(true)}
+                    >
+                      审批中心
+                    </Button>
+                  </Badge>
+                )}
                 <Button type="primary" danger icon={<EditOutlined />} className="action-red-btn">新建事件</Button>
               </div>
             </div>
@@ -1632,15 +1668,20 @@ const PoliceOpinionJoint: React.FC = () => {
             </span>
           </div>
 
-          {/* Workflow Stepper */}
+          {/* Workflow Stepper: 公安网展示详情/处置/报告/复盘，互联网端展示详情/布控 */}
           <div className="detail-stepper-card">
-            {[
-              { id: 'detail', title: '事件详情', desc: '上报与审批信息', icon: <FileTextOutlined /> },
-              { id: 'control', title: '布控', desc: '现场及网上布控', icon: <RadarChartOutlined /> },
-              { id: 'handle', title: '处置', desc: '网上及两群处置', icon: <SettingOutlined /> },
-              { id: 'report', title: '报告', desc: '形成阶段性报告', icon: <FileTextOutlined /> },
-              { id: 'review', title: '复盘', desc: '复盘评估总结', icon: <TrophyOutlined /> },
-            ].map((step, idx, arr) => {
+            {(mode === 'ai-detect'
+              ? [
+                  { id: 'detail', title: '事件详情', desc: '智能发现与研判', icon: <FileTextOutlined /> },
+                  { id: 'control', title: '布控', desc: '现场及网上布控', icon: <RadarChartOutlined /> },
+                ]
+              : [
+                  { id: 'detail', title: '事件详情', desc: '上报与审批信息', icon: <FileTextOutlined /> },
+                  { id: 'handle', title: '处置', desc: '网上及两群处置', icon: <SettingOutlined /> },
+                  { id: 'report', title: '报告', desc: '形成阶段性报告', icon: <FileTextOutlined /> },
+                  { id: 'review', title: '复盘', desc: '复盘评估总结', icon: <TrophyOutlined /> },
+                ]
+            ).map((step, idx, arr) => {
               const activeIndex = arr.findIndex(s => s.id === currentStep);
               let statusClass = '';
               if (idx === activeIndex) {
