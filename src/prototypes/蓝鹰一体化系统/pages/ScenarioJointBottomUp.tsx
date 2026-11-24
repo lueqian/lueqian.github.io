@@ -19,6 +19,7 @@ import {
   Timeline,
   Card,
   notification,
+  Progress,
 } from 'antd';
 import {
   SafetyCertificateOutlined,
@@ -46,6 +47,9 @@ import {
   PhoneOutlined,
   SearchOutlined,
   BellOutlined,
+  ArrowUpOutlined,
+  ArrowDownOutlined,
+  TeamOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { useScenarioContext } from '../components/ScenarioLayout';
@@ -66,6 +70,10 @@ interface JointScenarioItem {
   hasVideo: boolean;
   videoTitle?: string;
   keywords?: string[];
+  type?: string;
+  volume?: string;
+  volumeTrend?: 'up' | 'down' | 'flat';
+  disposalProgress?: number;
 }
 
 export const ScenarioJointBottomUp: React.FC = () => {
@@ -89,6 +97,10 @@ export const ScenarioJointBottomUp: React.FC = () => {
       hasVideo: true,
       videoTitle: '现场推搡与围观人群取证视频 (version_01.mp4)',
       keywords: ['清雅苑商厦', '退租商户推搡', '围观拍摄', '清江浦'],
+      type: '业主物业纠纷',
+      volume: '12.5k',
+      volumeTrend: 'up',
+      disposalProgress: 65,
     },
     {
       id: 'JJ202611150008',
@@ -102,6 +114,10 @@ export const ScenarioJointBottomUp: React.FC = () => {
       reporter: '指挥中心-110派单',
       hasVideo: false,
       keywords: ['大学城夜市', '城管掀摊', '执法文明'],
+      type: '违背公序良俗',
+      volume: '3.8k',
+      volumeTrend: 'down',
+      disposalProgress: 80,
     },
     {
       id: 'JJ202611140012',
@@ -115,6 +131,10 @@ export const ScenarioJointBottomUp: React.FC = () => {
       reporter: '开发区分局-王队长',
       hasVideo: false,
       keywords: ['化工厂白烟', '异味扰民', '管道排气'],
+      type: '生态环保',
+      volume: '0.9k',
+      volumeTrend: 'flat',
+      disposalProgress: 100,
     },
   ]);
 
@@ -124,6 +144,11 @@ export const ScenarioJointBottomUp: React.FC = () => {
 
   // 审批中心 Modal 控制
   const [approvalModalOpen, setApprovalModalOpen] = useState(false);
+
+  // 处置状态控制
+  const [disposalTab, setDisposalTab] = useState<'online' | 'group'>('online');
+  const [disposalDrawerOpen, setDisposalDrawerOpen] = useState(false);
+  const [selectedDisposalItem, setSelectedDisposalItem] = useState<any>(null);
 
   // AI 辅助布控抽屉控制
   const [controlDrawerOpen, setControlDrawerOpen] = useState(false);
@@ -307,52 +332,51 @@ export const ScenarioJointBottomUp: React.FC = () => {
     }
   };
 
-  // 表格列定义
+  // 表格列定义 (复合精简 8 组核心实战列)
   const columns = [
     {
-      title: '警情编号',
-      dataIndex: 'id',
-      key: 'id',
-      width: 140,
-      render: (id: string, record: JointScenarioItem) => (
-        <span
-          style={{ color: '#1677ff', fontWeight: 600, cursor: 'pointer' }}
-          onClick={() => {
-            setSelectedEventId(record.id);
-            setDetailStep('detail');
-          }}
-        >
-          {id}
-        </span>
-      ),
-    },
-    {
-      title: '事件标题与报警描述',
+      title: '警情编号 / 事件标题',
       dataIndex: 'title',
       key: 'title',
+      width: 280,
       render: (title: string, record: JointScenarioItem) => (
-        <div>
-          <div style={{ fontWeight: 600, color: '#1e293b', marginBottom: 2 }}>
-            {title}
-            {record.hasVideo && (
-              <Tag color="cyan" style={{ marginLeft: 6, fontSize: 11 }}>含现场视频</Tag>
-            )}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div
+            style={{ fontWeight: 600, color: '#1e293b', fontSize: 13, cursor: 'pointer', display: 'flex', alignItems: 'center' }}
+            onClick={() => {
+              setSelectedEventId(record.id);
+              setDetailStep('detail');
+            }}
+          >
+            {record.riskLevel === '红色' && <ExclamationCircleOutlined style={{ color: '#ef4444', marginRight: 4 }} />}
+            <span>{title}</span>
           </div>
-          <div style={{ fontSize: 12, color: '#64748b', maxWidth: 420, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {record.description}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ fontSize: 11, fontFamily: 'monospace', color: '#64748b', background: '#f1f5f9', padding: '1px 6px', borderRadius: 4, border: '1px solid #e2e8f0' }}>
+              {record.id}
+            </span>
+            <Tag color={record.hasVideo ? 'cyan' : 'blue'} style={{ fontSize: 10, margin: 0, padding: '0 4px', lineHeight: '16px' }}>
+              {record.hasVideo ? '含执法视频' : '图文警情'}
+            </Tag>
           </div>
         </div>
       ),
     },
     {
-      title: '事发地点',
+      title: '舆情类型',
+      dataIndex: 'type',
+      key: 'type',
+      width: 120,
+      render: (type?: string) => <span style={{ color: '#475569', fontSize: 13 }}>{type || '综合治安'}</span>,
+    },
+    {
+      title: '事发属地',
       dataIndex: 'location',
       key: 'location',
-      width: 170,
+      width: 130,
       render: (loc: string, record: JointScenarioItem) => (
-        <span style={{ fontSize: 13, color: '#4b5563' }}>
-          <Tag style={{ marginRight: 4 }}>{record.district}</Tag>
-          {loc.replace(/^.*区/, '')}
+        <span style={{ fontSize: 13, color: '#1e293b', fontWeight: 500 }}>
+          {record.district}
         </span>
       ),
     },
@@ -360,9 +384,9 @@ export const ScenarioJointBottomUp: React.FC = () => {
       title: '风险等级',
       dataIndex: 'riskLevel',
       key: 'riskLevel',
-      width: 100,
+      width: 90,
       render: (risk: string) => (
-        <Tag color={risk === '红色' ? 'error' : risk === '橙色' ? 'warning' : 'gold'}>
+        <Tag color={risk === '红色' ? 'error' : risk === '橙色' ? 'warning' : risk === '黄色' ? 'gold' : 'blue'}>
           {risk}
         </Tag>
       ),
@@ -371,22 +395,47 @@ export const ScenarioJointBottomUp: React.FC = () => {
       title: '接警时间',
       dataIndex: 'receiveTime',
       key: 'receiveTime',
-      width: 160,
+      width: 140,
       render: (time: string) => (
         <span style={{ fontSize: 12, color: '#64748b' }}>{time}</span>
       ),
     },
     {
-      title: '任务状态',
+      title: '全网声量与走势',
+      key: 'volume',
+      width: 120,
+      render: (_: any, record: JointScenarioItem) => (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <div style={{ fontWeight: 600, color: '#0f172a', fontSize: 13, display: 'flex', alignItems: 'center', gap: 4 }}>
+            {record.volume || '1.2k'}
+            {record.volumeTrend === 'up' && <ArrowUpOutlined style={{ color: '#ef4444', fontSize: 11 }} />}
+            {record.volumeTrend === 'down' && <ArrowDownOutlined style={{ color: '#10b981', fontSize: 11 }} />}
+            {record.volumeTrend === 'flat' && <span style={{ color: '#94a3b8' }}>—</span>}
+          </div>
+          <span style={{ fontSize: 11, color: '#64748b' }}>
+            {record.volumeTrend === 'up' ? '+5.2%/h' : record.volumeTrend === 'down' ? '-3.1%/h' : '平稳'}
+          </span>
+        </div>
+      ),
+    },
+    {
+      title: '协同处置态势',
       dataIndex: 'status',
       key: 'status',
-      width: 120,
-      render: (status: JointScenarioItem['status']) => renderStatusTag(status),
+      width: 130,
+      render: (status: JointScenarioItem['status'], record: JointScenarioItem) => (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          {renderStatusTag(status)}
+          {record.disposalProgress && record.status === 'monitoring' && (
+            <span style={{ fontSize: 11, color: '#2563eb' }}>处置进度 {record.disposalProgress}%</span>
+          )}
+        </div>
+      ),
     },
     {
       title: '操作',
       key: 'action',
-      width: 190,
+      width: 180,
       render: (_: any, record: JointScenarioItem) => {
         if (currentEnv === 'police') {
           if (record.id === 'JJ202611160001') {
@@ -624,6 +673,35 @@ export const ScenarioJointBottomUp: React.FC = () => {
             </Space>
           </div>
 
+          {/* AI 态势快报 */}
+          <div className="ai-briefing-card" style={{ margin: '14px 0' }}>
+            <div className="ai-briefing-header">
+              <div className="briefing-title-group">
+                <span className="ai-pill-icon">AI 态势快报</span>
+                <span className="briefing-risk-summary">
+                  自下而上协同监测：重点关注清雅苑商厦退租聚集与推搡苗头，谨防自媒体移花接木炒作
+                </span>
+              </div>
+              <div className="briefing-time-badge">
+                <ClockCircleOutlined style={{ marginRight: 4 }} /> 72h 动态协同
+              </div>
+            </div>
+            <div className="ai-briefing-body">
+              <div className="briefing-events-row">
+                <span className="briefing-label">当前聚焦：</span>
+                <Tag color="warning" style={{ fontWeight: 500 }}>
+                  📍 清雅苑商厦主入口群体性聚集 (声量 12.5k · 上升中 · 含现场执法视频)
+                </Tag>
+                <Tag color="gold" style={{ fontWeight: 500 }}>
+                  📍 大学城流动摊贩夜市执法 (3.8k · 下降中)
+                </Tag>
+              </div>
+              <div className="briefing-action-advice">
+                <b>演练对策：</b>建议情指中心快速审批基层民警唐子阳提交的现场取证视频，单向摆渡至网安部门启动线上布控，双端闭环处置。
+              </div>
+            </div>
+          </div>
+
           {/* 筛选卡片 */}
           <div
             style={{
@@ -807,52 +885,338 @@ export const ScenarioJointBottomUp: React.FC = () => {
             </div>
           )}
 
-          {/* 互联网端专属：布控 */}
+          {/* 互联网端专属：布控 (展示全网预警卡片与OCR抽屉化) */}
           {detailStep === 'control' && currentEnv === 'internet' && (
-            <div style={{ background: '#fff', padding: 20, borderRadius: 8, border: '1px solid #e2e8f0' }}>
-              <Alert
-                message={`当前处于【${mainTask.status === 'monitoring' ? '全网布控监测中' : '待网安确认布控'}】`}
-                description={`生效关键词：${keywordTags.join(' / ')}`}
-                type="info"
-                style={{ marginBottom: 16 }}
-              />
-              <div style={{ textAlign: 'center', padding: '30px 0', color: '#64748b' }}>
-                <RadarChartOutlined style={{ fontSize: 40, color: '#1677ff', marginBottom: 12 }} />
-                <div style={{ fontSize: 15, fontWeight: 600 }}>
-                  {mainTask.status === 'monitoring' ? '正在全网社交媒体与短视频平台进行轮询监测' : '等待网安开启布控'}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div
+                style={{
+                  background: 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)',
+                  border: '1px solid #bbf7d0',
+                  padding: '12px 18px',
+                  borderRadius: 8,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <RadarChartOutlined style={{ fontSize: 18, color: '#16a34a' }} />
+                  <div>
+                    <span style={{ fontWeight: 600, color: '#166534', marginRight: 8 }}>
+                      全网监测中 (72h 爬虫轮询)
+                    </span>
+                    <span style={{ fontSize: 12, color: '#15803d' }}>
+                      生效关键词：{keywordTags.join(' / ')} · 已命中同城敏感线索 2 条
+                    </span>
+                  </div>
+                </div>
+                <Button size="small" type="primary" onClick={() => setControlDrawerOpen(true)}>
+                  微调监测配置
+                </Button>
+              </div>
+
+              {/* 清爽全网预警卡片 */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {[
+                  {
+                    author: '淮城飞毛腿_实拍',
+                    platform: '抖音app',
+                    time: '2026-11-16 14:35:10',
+                    content: '清雅苑商厦正门突发现场！民警已经到达，现场有部分商户因为退押金理论，现场秩序平稳，未见肢体冲突，大家理性维权别造谣！',
+                    ocrText: '画面OCR：标牌显示清雅苑门前通道，车辆减速绕行，民警唐子阳正在现场对话，秩序正常。',
+                    simCount: 1,
+                  },
+                  {
+                    author: '淮安身边观察员',
+                    platform: '微博',
+                    time: '2026-11-16 14:40:00',
+                    content: '#淮安身边事# 清雅苑商厦门口有多人聚集，听说是因为商厦租约到期纠纷，路口通行正常，派出所民警正在处置。',
+                    ocrText: '图片识别：现场聚集约十余人，未见横幅，民警警车已在路边维持交通。',
+                    simCount: 2,
+                  },
+                ].map((post, pIdx) => (
+                  <div
+                    key={pIdx}
+                    style={{
+                      background: '#fff',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: 8,
+                      padding: '16px 20px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 8,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <Tag color={post.platform.includes('抖音') ? 'magenta' : 'orange'}>{post.platform}</Tag>
+                        <strong style={{ color: '#1e293b', fontSize: 13 }}>{post.author}</strong>
+                        <span style={{ fontSize: 11, color: '#94a3b8' }}>{post.time}</span>
+                      </div>
+                      <Tag color="warning">中危敏感</Tag>
+                    </div>
+
+                    <div style={{ fontSize: 13, color: '#334155', lineHeight: 1.6 }}>{post.content}</div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <Tooltip
+                        title={
+                          <div style={{ maxWidth: 320, padding: 4 }}>
+                            <div style={{ fontWeight: 600, color: '#93c5fd', marginBottom: 4 }}>📷 AI 图文/关键帧 OCR 提取：</div>
+                            <div style={{ fontSize: 12, lineHeight: 1.5, color: '#f8fafc' }}>{post.ocrText}</div>
+                          </div>
+                        }
+                      >
+                        <span style={{ background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe', borderRadius: 4, padding: '2px 8px', fontSize: 11, cursor: 'pointer' }}>
+                          📷 AI图文已研判 <span style={{ textDecoration: 'underline' }}>查看OCR</span>
+                        </span>
+                      </Tooltip>
+                      <span style={{ fontSize: 11, color: '#64748b' }}>相似线索 {post.simCount} 条</span>
+                    </div>
+
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, borderTop: '1px solid #f1f5f9', paddingTop: 8 }}>
+                      <Button size="small" type="link" style={{ padding: 0, color: '#2563eb' }} onClick={() => message.success('已加入现场研判清单')}>
+                        加入研判
+                      </Button>
+                      <Button size="small" type="link" style={{ padding: 0, color: '#d97706' }} onClick={() => message.warning('已向网格民警下发核处指令')}>
+                        下发核处
+                      </Button>
+                      <Button size="small" type="link" style={{ padding: 0, color: '#7c3aed' }} onClick={() => message.info('已加入专报编发池')}>
+                        加入专报
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 公安网端专属：处置 (网上处置 + 两群处置流转，不左右分栏) */}
+          {detailStep === 'handle' && currentEnv === 'police' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              {/* 顶层双端概览 */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: 14, fontWeight: 600, color: '#1e293b' }}>网上处置进展</span>
+                    <Tag color="processing">完成率 75%</Tag>
+                  </div>
+                  <Progress percent={75} strokeColor="#2563eb" showInfo={false} size="small" />
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#64748b' }}>
+                    <span>已完成限流/澄清: <strong>3</strong> 条</span>
+                    <span>综合管控时效: <strong>25 分钟</strong></span>
+                  </div>
+                </div>
+
+                <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: 14, fontWeight: 600, color: '#1e293b' }}>两群处置进展</span>
+                    <Tag color="success">稳控率 100%</Tag>
+                  </div>
+                  <Progress percent={100} strokeColor="#16a34a" showInfo={false} size="small" />
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#64748b' }}>
+                    <span>纳管重点微信/QQ群: <strong>3</strong> 个</span>
+                    <span>覆盖涉事人群: <strong>998</strong> 人</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* 顺畅切换 Tab */}
+              <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, padding: 18 }}>
+                <div style={{ display: 'flex', gap: 10, borderBottom: '1px solid #f1f5f9', paddingBottom: 10, marginBottom: 14 }}>
+                  <button
+                    className={`platform-pill-btn ${disposalTab === 'online' ? 'active' : ''}`}
+                    onClick={() => setDisposalTab('online')}
+                    style={{ fontSize: 13, padding: '4px 14px' }}
+                  >
+                    🌐 网上处置流水 (3)
+                  </button>
+                  <button
+                    className={`platform-pill-btn ${disposalTab === 'group' ? 'active' : ''}`}
+                    onClick={() => setDisposalTab('group')}
+                    style={{ fontSize: 13, padding: '4px 14px' }}
+                  >
+                    💬 两群宣防化解 (3)
+                  </button>
+                </div>
+
+                {disposalTab === 'online' ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    {[
+                      { title: '抖音涉嫌夸大视频《清雅苑商厦现场冲突》', status: '已实施流量压制与创作者警示', officer: '网安支队 · 宋清霖', time: '17:20' },
+                      { title: '微博同城话题 #淮安身边事# 清雅苑商厦发帖', status: '已跟帖发布官方事实说明', officer: '清江浦网安 · 李晨', time: '17:28' },
+                      { title: '今日头条网媒《清雅苑商厦商户退租纠纷追踪》', status: '已完成官方新闻通报置换', officer: '宣传部 & 网安联络岗', time: '17:35' },
+                    ].map((item, idx) => (
+                      <div key={idx} style={{ background: '#f8fafc', padding: 12, borderRadius: 6, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div>
+                          <div style={{ fontSize: 13, fontWeight: 600, color: '#1e293b' }}>{item.title}</div>
+                          <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>承办人：{item.officer} · 处置时间：{item.time}</div>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <Tag color="success">{item.status}</Tag>
+                          <Button size="small" type="primary" ghost onClick={() => { setSelectedDisposalItem(item); setDisposalDrawerOpen(true); }}>
+                            调阅详情
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    {[
+                      { name: '清雅苑业主退租沟通群 (498人)', officer: '社区民警李文培', status: '已驻群发布调解方案，情绪平稳' },
+                      { name: '淮安商户同盟互助群 (320人)', officer: '清江浦网格民警', status: '已发布防谣通报，辟谣推搡言论' },
+                      { name: '同城骑手交流群 (180人)', officer: '网安联络员', status: '已联系群主撤回无关不实评论' },
+                    ].map((item, idx) => (
+                      <div key={idx} style={{ background: '#f8fafc', padding: 12, borderRadius: 6, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div>
+                          <div style={{ fontSize: 13, fontWeight: 600, color: '#1e293b' }}>{item.name}</div>
+                          <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>驻群民警：{item.officer}</div>
+                        </div>
+                        <Tag color="success">{item.status}</Tag>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 公安网端专属：报告 (完整《警舆同处专报 · 阶段性报告》) */}
+          {detailStep === 'report' && currentEnv === 'police' && (
+            <div style={{ background: '#fff', borderRadius: 8, padding: 24, border: '1px solid #e2e8f0' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0', paddingBottom: 14, marginBottom: 18 }}>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <h3 style={{ margin: 0, fontSize: 17, fontWeight: 600, color: '#1e293b' }}>
+                      《警舆同处专报 · 清雅苑商厦涉警聚集纠纷第 01 期》
+                    </h3>
+                    <Tag color="red">呈批稿</Tag>
+                  </div>
+                  <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>
+                    报送单位：淮安市公安局网安支队 & 情指中心 · 签发：宋清霖 · 2026-11-16 18:00
+                  </div>
+                </div>
+                <Space>
+                  <Button icon={<EyeOutlined />} onClick={() => message.success('在线全屏预览专报')}>在线预览</Button>
+                  <Button type="primary" icon={<DownloadOutlined />} onClick={() => message.success('下载脱敏 PDF 专报')}>下载 PDF 呈批件</Button>
+                </Space>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 900, margin: '0 auto' }}>
+                <div style={{ background: '#f8fafc', padding: 14, borderRadius: 6, border: '1px solid #e2e8f0' }}>
+                  <h4 style={{ margin: '0 0 6px 0', fontSize: 13, fontWeight: 600, color: '#1e293b' }}>一、突发警情概况</h4>
+                  <p style={{ fontSize: 12, color: '#334155', lineHeight: 1.6, margin: 0 }}>
+                    14时15分许，河下派出所接报清雅苑商厦退租商户聚集理论。唐子阳携带执法仪快速到场，聚集人数约15人，未封堵主干道路，属地民警持续在场疏导释法。
+                  </p>
+                </div>
+                <div style={{ background: '#f8fafc', padding: 14, borderRadius: 6, border: '1px solid #e2e8f0' }}>
+                  <h4 style={{ margin: '0 0 6px 0', fontSize: 13, fontWeight: 600, color: '#1e293b' }}>二、全网舆情走势</h4>
+                  <p style={{ fontSize: 12, color: '#334155', lineHeight: 1.6, margin: 0 }}>
+                    全网累计传播 1.25 万次，微博首发，抖音局部扩散。网安启动流量压制后，声量较峰值下降 78%，中立/正面舆论占比 88.6%。
+                  </p>
+                </div>
+                <div style={{ background: '#eff6ff', padding: 14, borderRadius: 6, border: '1px solid #bfdbfe' }}>
+                  <h4 style={{ margin: '0 0 6px 0', fontSize: 13, fontWeight: 600, color: '#1e40af' }}>三、下步对策建议</h4>
+                  <p style={{ fontSize: 12, color: '#1d4ed8', lineHeight: 1.6, margin: 0 }}>
+                    督促商厦管理方按承诺退还押金，防范次日二次聚集；网安支队持续保持 48 小时常规盯控。
+                  </p>
                 </div>
               </div>
             </div>
           )}
 
-          {/* 公安网端专属：处置 */}
-          {detailStep === 'handle' && currentEnv === 'police' && (
-            <div style={{ background: '#fff', padding: 20, borderRadius: 8, border: '1px solid #e2e8f0' }}>
-              <Alert message="处置流水 (单向回传公安网)" description="网安部门已联动平台打标签降低同城推荐权重，属地民警已劝导双方至调解室。" type="info" style={{ marginBottom: 16 }} />
-              <Timeline items={[{ color: 'blue', children: '15:35 网安申请抖音降权限流' }, { color: 'blue', children: '16:10 事实说明底稿上传内网' }, { color: 'green', children: '16:45 淮安网警跟帖澄清' }]} />
-            </div>
-          )}
-
-          {/* 公安网端专属：报告 */}
-          {detailStep === 'report' && currentEnv === 'police' && (
-            <div style={{ background: '#fff', padding: 30, borderRadius: 8, border: '1px solid #e2e8f0', textAlign: 'center' }}>
-              <div style={{ background: '#f8fafc', padding: 20, borderRadius: 8, maxWidth: 680, margin: '0 auto 16px', border: '1px solid #e2e8f0' }}>
-                <h3 style={{ margin: '0 0 8px 0' }}>《警舆同处专报 · 清雅苑商厦警情第 01 期》</h3>
-                <p style={{ color: '#64748b', fontSize: 13 }}>公安网情指领导凭【eagle:system:PPOIC:report:police:view】只读在线预览与下载</p>
-              </div>
-              <Space>
-                <Button icon={<EyeOutlined />} onClick={() => message.success('在线全屏预览专报')}>在线全屏预览</Button>
-                <Button type="primary" icon={<DownloadOutlined />} onClick={() => message.success('下载脱敏 PDF 专报')}>下载脱敏 PDF 专报</Button>
-              </Space>
-            </div>
-          )}
-
-          {/* 公安网端专属：复盘 */}
+          {/* 公安网端专属：复盘 (四维量化评分与闭环全景) */}
           {detailStep === 'review' && currentEnv === 'police' && (
-            <div style={{ background: '#fff', padding: 20, borderRadius: 8, border: '1px solid #e2e8f0' }}>
-              <Alert message="结案归档完成" description="指令响应耗时 14 分钟，处置完成度 100%，跨部门协同满意度【甲级优秀】。" type="success" showIcon />
+            <div style={{ background: '#fff', borderRadius: 8, padding: 24, border: '1px solid #e2e8f0' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0', paddingBottom: 14, marginBottom: 18 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <TrophyOutlined style={{ fontSize: 24, color: '#16a34a' }} />
+                  <div>
+                    <h3 style={{ margin: 0, fontSize: 17, fontWeight: 600, color: '#1e293b' }}>
+                      警舆同处质效综合复盘评估报告
+                    </h3>
+                    <div style={{ fontSize: 12, color: '#64748b' }}>综合评级：优秀 (92.5 分) · 指令 100% 闭环</div>
+                  </div>
+                </div>
+                <Button icon={<DownloadOutlined />} onClick={() => message.success('复盘评估明细已导出')}>导出复盘报告</Button>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14, marginBottom: 20 }}>
+                {[
+                  { label: '响应速度', score: 95 },
+                  { label: '信息准确性', score: 92 },
+                  { label: '处置效果', score: 90 },
+                  { label: '协同配合', score: 93 },
+                ].map((item, idx) => (
+                  <div key={idx} style={{ background: '#f8fafc', padding: 12, borderRadius: 6, border: '1px solid #e2e8f0' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 6 }}>
+                      <span>{item.label}</span>
+                      <span style={{ color: '#2563eb' }}>{item.score} 分</span>
+                    </div>
+                    <Progress percent={item.score} size="small" strokeColor="#2563eb" showInfo={false} />
+                  </div>
+                ))}
+              </div>
+
+              {/* 6 阶段全周期闭环时间轴 */}
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: 16 }}>
+                <h4 style={{ margin: '0 0 12px 0', fontSize: 13, fontWeight: 600, color: '#0f172a' }}>
+                  事件处置全生命周期闭环全景
+                </h4>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'relative' }}>
+                  {[
+                    { step: '1. 接警发现', time: '14:15', desc: '河下所现场上报' },
+                    { step: '2. 审批立案', time: '14:22', desc: '情指免审推网安' },
+                    { step: '3. 网上处置', time: '14:45', desc: '限流虚假短视频' },
+                    { step: '4. 两群化解', time: '15:10', desc: '业主群权威通报' },
+                    { step: '5. 现场平息', time: '15:35', desc: '退款协议商定' },
+                    { step: '6. 结案归档', time: '16:00', desc: '专报呈报入库' },
+                  ].map((s, sIdx) => (
+                    <div key={sIdx} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', zIndex: 1 }}>
+                      <div style={{ width: 24, height: 24, borderRadius: '50%', background: '#2563eb', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 600, marginBottom: 4 }}>
+                        ✓
+                      </div>
+                      <div style={{ fontSize: 12, fontWeight: 600, color: '#1e293b' }}>{s.step}</div>
+                      <div style={{ fontSize: 11, color: '#2563eb' }}>{s.time}</div>
+                      <div style={{ fontSize: 10, color: '#64748b' }}>{s.desc}</div>
+                    </div>
+                  ))}
+                  <div style={{ position: 'absolute', top: 12, left: 30, right: 30, height: 2, background: '#2563eb', zIndex: 0 }} />
+                </div>
+              </div>
             </div>
           )}
+
+          {/* 处置抽屉 Drawer */}
+          <Drawer
+            title="警舆同处 · 协同处置详情流水"
+            placement="right"
+            width={460}
+            open={disposalDrawerOpen}
+            onClose={() => setDisposalDrawerOpen(false)}
+            footer={
+              <div style={{ textAlign: 'right' }}>
+                <Button onClick={() => setDisposalDrawerOpen(false)}>关闭</Button>
+              </div>
+            }
+          >
+            {selectedDisposalItem && (
+              <div style={{ marginBottom: 16, padding: 12, background: '#f8fafc', borderRadius: 6 }}>
+                <div style={{ fontWeight: 600, fontSize: 13, color: '#1e293b' }}>{selectedDisposalItem.title}</div>
+                <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>承办人：{selectedDisposalItem.officer}</div>
+              </div>
+            )}
+            <Timeline
+              items={[
+                { color: 'blue', children: '14:15 基层接警与执法视频上传' },
+                { color: 'blue', children: '14:22 指挥中心审批立案并推网安' },
+                { color: 'green', children: '14:45 网安协调抖音实施流量保护' },
+                { color: 'green', children: '15:10 社区民警在清雅苑业主群发布官方进展' },
+                { color: 'gray', children: '15:35 现场调解达成一致，平稳疏散' },
+              ]}
+            />
+          </Drawer>
         </div>
       )}
 

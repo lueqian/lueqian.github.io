@@ -29,6 +29,7 @@ import {
   SendOutlined,
   CopyOutlined,
   ExclamationCircleOutlined,
+  ExclamationCircleFilled,
   SyncOutlined,
   WarningFilled,
   ApartmentOutlined,

@@ -19,6 +19,7 @@ import {
   Card,
   Timeline,
   notification,
+  Progress,
 } from 'antd';
 import {
   SafetyCertificateOutlined,
@@ -44,6 +45,9 @@ import {
   WarningOutlined,
   SearchOutlined,
   BellOutlined,
+  ArrowUpOutlined,
+  ArrowDownOutlined,
+  TeamOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { useScenarioContext } from '../components/ScenarioLayout';
@@ -63,6 +67,10 @@ interface TopDownScenarioItem {
   isMerged?: boolean;
   mergedTitle?: string;
   keywords?: string[];
+  type?: string;
+  volume?: string;
+  volumeTrend?: 'up' | 'down' | 'flat';
+  disposalProgress?: number;
 }
 
 export const ScenarioJointTopDown: React.FC = () => {
@@ -83,6 +91,10 @@ export const ScenarioJointTopDown: React.FC = () => {
       riskLevel: '红色',
       status: 'pending_dispatch', // 初始：待情指免审直派
       keywords: ['渣土车侧翻', '柴油泄漏', '清河路事故', '多死多伤谣言'],
+      type: '公共安全事故',
+      volume: '18.6k',
+      volumeTrend: 'up',
+      disposalProgress: 75,
     },
     {
       id: 'JJ202611140009',
@@ -94,6 +106,10 @@ export const ScenarioJointTopDown: React.FC = () => {
       riskLevel: '黄色',
       status: 'monitoring',
       keywords: ['渣土车扰民', '清河路夜间', '车辆路损'],
+      type: '市容交通治理',
+      volume: '2.4k',
+      volumeTrend: 'flat',
+      disposalProgress: 45,
     },
     {
       id: 'JJ202611140012',
@@ -105,12 +121,21 @@ export const ScenarioJointTopDown: React.FC = () => {
       riskLevel: '蓝色',
       status: 'ended',
       keywords: ['化工厂白烟', '异味扰民', '管道排气'],
+      type: '涉企环保投诉',
+      volume: '560',
+      volumeTrend: 'down',
+      disposalProgress: 100,
     },
   ]);
 
   // 选中的事件详情
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [detailStep, setDetailStep] = useState<string>('detail');
+
+  // 处置阶段 Tab 与详情抽屉状态 (不左右分栏，顺畅 Tab 切换)
+  const [disposalTab, setDisposalTab] = useState<'online' | 'groups'>('online');
+  const [disposalDrawerOpen, setDisposalDrawerOpen] = useState(false);
+  const [selectedDisposalItem, setSelectedDisposalItem] = useState<any>(null);
 
   // AI 辅助布控与相似任务合并抽屉控制（步骤 3）
   const [controlDrawerOpen, setControlDrawerOpen] = useState(false);
@@ -315,87 +340,162 @@ export const ScenarioJointTopDown: React.FC = () => {
     }
   };
 
-  // 表格列定义 (真实警舆同处 1:1 结构)
+  // 表格列定义 (精简复合 8 组列)
   const columns = [
     {
-      title: '警情编号',
-      dataIndex: 'id',
-      key: 'id',
-      width: 140,
-      render: (id: string, record: TopDownScenarioItem) => (
-        <span
-          style={{ color: '#1677ff', fontWeight: 600, cursor: 'pointer' }}
-          onClick={() => {
-            setSelectedEventId(record.id);
-            setDetailStep('detail');
-          }}
-        >
-          {id}
-        </span>
-      ),
-    },
-    {
-      title: '事件标题与报警描述',
-      dataIndex: 'title',
-      key: 'title',
-      render: (title: string, record: TopDownScenarioItem) => (
+      title: '警情与事件标题',
+      key: 'title_combined',
+      render: (_: any, record: TopDownScenarioItem) => (
         <div>
-          <div style={{ fontWeight: 600, color: '#1e293b', marginBottom: 2 }}>
-            {title}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 }}>
+            <span
+              style={{ color: '#1677ff', fontWeight: 600, cursor: 'pointer', fontSize: 13 }}
+              onClick={() => {
+                setSelectedEventId(record.id);
+                setDetailStep('detail');
+              }}
+            >
+              {record.id}
+            </span>
             {record.isMerged && (
-              <Tag color="cyan" style={{ marginLeft: 6, fontSize: 11 }}>已合并在办任务</Tag>
+              <Tag color="cyan" style={{ fontSize: 11, padding: '0 4px', lineHeight: '18px' }}>已合并在办</Tag>
             )}
           </div>
-          <div style={{ fontSize: 12, color: '#64748b', maxWidth: 430, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          <div
+            style={{ fontWeight: 600, color: '#1e293b', fontSize: 13, cursor: 'pointer', marginBottom: 2 }}
+            onClick={() => {
+              setSelectedEventId(record.id);
+              setDetailStep('detail');
+            }}
+          >
+            {record.title}
+          </div>
+          <div style={{ fontSize: 12, color: '#64748b', maxWidth: 360, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {record.description}
           </div>
         </div>
       ),
     },
     {
-      title: '事发地点',
-      dataIndex: 'location',
-      key: 'location',
-      width: 180,
-      render: (loc: string, record: TopDownScenarioItem) => (
-        <span style={{ fontSize: 13, color: '#4b5563' }}>
-          <Tag style={{ marginRight: 4 }}>{record.district}</Tag>
-          {loc.replace(/^.*区/, '')}
-        </span>
+      title: '舆情类型',
+      dataIndex: 'type',
+      key: 'type',
+      width: 120,
+      render: (type: string) => (
+        <span style={{ fontSize: 13, color: '#475569' }}>{type || '综合治安'}</span>
+      ),
+    },
+    {
+      title: '责任属地',
+      dataIndex: 'district',
+      key: 'district',
+      width: 100,
+      render: (district: string) => (
+        <span style={{ fontSize: 13, color: '#334155' }}>{district}</span>
       ),
     },
     {
       title: '风险等级',
       dataIndex: 'riskLevel',
       key: 'riskLevel',
-      width: 100,
-      render: (risk: string) => (
-        <Tag color={risk === '红色' ? 'error' : risk === '橙色' ? 'warning' : 'gold'}>
-          {risk}
-        </Tag>
-      ),
+      width: 90,
+      render: (risk: string) => {
+        const color = risk === '红色' ? '#ef4444' : risk === '橙色' ? '#f97316' : risk === '黄色' ? '#eab308' : '#3b82f6';
+        return (
+          <span
+            style={{
+              display: 'inline-block',
+              padding: '2px 8px',
+              borderRadius: 4,
+              fontSize: 12,
+              fontWeight: 500,
+              color: '#fff',
+              background: color,
+            }}
+          >
+            {risk}
+          </span>
+        );
+      },
     },
     {
       title: '接警时间',
       dataIndex: 'receiveTime',
       key: 'receiveTime',
-      width: 160,
+      width: 140,
       render: (time: string) => (
         <span style={{ fontSize: 12, color: '#64748b' }}>{time}</span>
       ),
     },
     {
-      title: '任务状态',
-      dataIndex: 'status',
-      key: 'status',
-      width: 130,
-      render: (status: TopDownScenarioItem['status'], record: TopDownScenarioItem) =>
-        renderStatusTag(status, record.isMerged),
+      title: '全网声量与走势',
+      key: 'volume_trend',
+      width: 150,
+      render: (_: any, record: TopDownScenarioItem) => (
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ fontWeight: 700, fontSize: 13, color: '#1e293b' }}>{record.volume || '1.2k'}</span>
+            {record.volumeTrend === 'up' && (
+              <span style={{ fontSize: 11, color: '#ef4444', display: 'flex', alignItems: 'center' }}>
+                <ArrowUpOutlined /> +48%
+              </span>
+            )}
+            {record.volumeTrend === 'down' && (
+              <span style={{ fontSize: 11, color: '#22c55e', display: 'flex', alignItems: 'center' }}>
+                <ArrowDownOutlined /> -18%
+              </span>
+            )}
+            {record.volumeTrend === 'flat' && (
+              <span style={{ fontSize: 11, color: '#64748b' }}>持平</span>
+            )}
+          </div>
+          {/* 迷你 SVG 趋势图 */}
+          <div style={{ marginTop: 2 }}>
+            <svg width="100" height="16" viewBox="0 0 100 16" style={{ display: 'block' }}>
+              <path
+                d={
+                  record.volumeTrend === 'up'
+                    ? 'M 0 14 Q 25 12, 50 8 T 100 2'
+                    : record.volumeTrend === 'down'
+                    ? 'M 0 3 Q 30 5, 60 11 T 100 14'
+                    : 'M 0 8 Q 25 6, 50 9 T 100 8'
+                }
+                fill="none"
+                stroke={record.volumeTrend === 'up' ? '#ef4444' : record.volumeTrend === 'down' ? '#22c55e' : '#3b82f6'}
+                strokeWidth="2"
+              />
+            </svg>
+          </div>
+        </div>
+      ),
+    },
+    {
+      title: '协同处置态势',
+      key: 'disposal_status',
+      width: 140,
+      render: (_: any, record: TopDownScenarioItem) => (
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 }}>
+            <span style={{ fontSize: 11, color: '#64748b' }}>处置进度</span>
+            <span style={{ fontSize: 11, fontWeight: 600, color: '#1e293b' }}>{record.disposalProgress || 60}%</span>
+          </div>
+          <Progress
+            percent={record.disposalProgress || 60}
+            size="small"
+            showInfo={false}
+            status={record.status === 'ended' ? 'normal' : 'active'}
+            strokeColor={record.status === 'ended' ? '#22c55e' : '#1677ff'}
+          />
+          <div style={{ marginTop: 3 }}>
+            {renderStatusTag(record.status, record.isMerged)}
+          </div>
+        </div>
+      ),
     },
     {
       title: '操作',
       key: 'action',
-      width: 180,
+      width: 160,
       render: (_: any, record: TopDownScenarioItem) => {
         // 公安网端
         if (currentEnv === 'police') {
@@ -413,16 +513,28 @@ export const ScenarioJointTopDown: React.FC = () => {
             );
           }
           return (
-            <Button
-              type="link"
-              size="small"
-              onClick={() => {
-                setSelectedEventId(record.id);
-                setDetailStep('report');
-              }}
-            >
-              调阅专报档案
-            </Button>
+            <Space size={4}>
+              <Button
+                type="link"
+                size="small"
+                onClick={() => {
+                  setSelectedEventId(record.id);
+                  setDetailStep('report');
+                }}
+              >
+                调阅专报
+              </Button>
+              <Button
+                type="link"
+                size="small"
+                onClick={() => {
+                  setSelectedEventId(record.id);
+                  setDetailStep('detail');
+                }}
+              >
+                详情
+              </Button>
+            </Space>
           );
         }
 
@@ -608,6 +720,24 @@ export const ScenarioJointTopDown: React.FC = () => {
             <Space>
               <Button icon={<DownloadOutlined />}>导出 Excel</Button>
             </Space>
+          </div>
+
+          {/* AI 智能态势快报 */}
+          <div className="ai-briefing-card" style={{ background: '#f0f7ff', border: '1px solid #bae0ff', borderRadius: 8, padding: '12px 16px', margin: '12px 0' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ background: '#1677ff', color: '#fff', fontSize: 11, padding: '1px 6px', borderRadius: 3, fontWeight: 600 }}>
+                  AI 智能研判
+                </span>
+                <span style={{ fontWeight: 600, fontSize: 13, color: '#1e3a8a' }}>
+                  近 72 小时突发重大警情态势走势与免审直派处置建议
+                </span>
+              </div>
+              <Tag color="red">高危警情 1 起待直派</Tag>
+            </div>
+            <div style={{ fontSize: 12, color: '#334155', lineHeight: '1.6' }}>
+              <strong>当前研判：</strong> 当前【清河路与北京北路交叉口渣土车侧翻封路】为突发红色等级公共安全警情，涉及柴油泄漏与同城多死多伤谣言扩散。情指中枢已启动免审直派机制，建议网安迅速启动 AI 相似在办任务合并布控，优先对夸大不实帖文打标限流，防止次生涉警负面炒作。
+            </div>
           </div>
 
           {/* 筛选卡片 */}
@@ -803,188 +933,554 @@ export const ScenarioJointTopDown: React.FC = () => {
             </div>
           )}
 
-          {/* 互联网端专属：布控 (展示详情、布控) */}
+          {/* 互联网端专属：布控 (展示详情、全网预警卡片与 OCR 抽屉化查看) */}
           {detailStep === 'control' && currentEnv === 'internet' && (
-            <Card title="全网布控与线索池 (已合并关联施工任务线索)" bordered={false} style={{ borderRadius: 8 }}>
-              <Alert
-                message="当前全网轮询爬虫已处于【监测中】状态，每 5 分钟扫描一次同城短视频与微博群组。"
-                type="info"
-                style={{ marginBottom: 16 }}
-              />
-              <div style={{ textAlign: 'center', padding: '20px 0', color: '#64748b' }}>
-                <RadarChartOutlined style={{ fontSize: 36, color: '#ff4d4f', marginBottom: 10 }} />
-                <div style={{ fontSize: 15, fontWeight: 600 }}>已命中 3 条微信群与自媒体夸大虚假谣言帖文</div>
-                <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>
-                  针对“多死多伤引发火灾”虚假信息已协同平台标记为不实信息并实施限流
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div
+                style={{
+                  background: '#fff',
+                  padding: '12px 16px',
+                  borderRadius: 8,
+                  border: '1px solid #e2e8f0',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <RadarChartOutlined style={{ color: '#1677ff', fontSize: 18 }} />
+                  <div>
+                    <span style={{ fontWeight: 600, color: '#1e293b', fontSize: 14 }}>
+                      全网线索池与预警卡片 (已合并关联渣土车任务线索)
+                    </span>
+                    <span style={{ fontSize: 12, color: '#64748b', marginLeft: 8 }}>
+                      全网爬虫每 5 分钟轮询一次同城短视频、微博及微信群组
+                    </span>
+                  </div>
+                </div>
+                <Space>
+                  <Button icon={<ReloadOutlined />} size="small">刷新线索</Button>
+                  <Button type="primary" size="small" icon={<PlusOutlined />}>新增布控规则</Button>
+                </Space>
+              </div>
+
+              {/* 预警帖文卡片 1 */}
+              <div
+                style={{
+                  background: '#fff',
+                  padding: '16px',
+                  borderRadius: 8,
+                  border: '1px solid #e2e8f0',
+                  boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 10 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span style={{ background: '#fee2e2', color: '#ef4444', fontSize: 11, fontWeight: 700, padding: '2px 6px', borderRadius: 4 }}>
+                      1 · 重点谣言预警
+                    </span>
+                    <span style={{ fontWeight: 600, color: '#1e293b', fontSize: 14 }}>
+                      【今日头条自媒体】突发！清河路与北京北路交叉口大车侧翻起火，多死多伤封路中！
+                    </span>
+                  </div>
+                  <Tag color="red">严重失实</Tag>
+                </div>
+
+                <div style={{ fontSize: 13, color: '#475569', lineHeight: '1.6', marginBottom: 12 }}>
+                  刚刚清河路重大车祸，一辆大渣土车撞了之后直接翻倒，柴油漏了一地起大火，据说压了小车死了好几个人，现场浓烟滚滚全面封路了，千万别过去...
+                </div>
+
+                {/* OCR 图文识别抽屉化/Tooltip 降噪查看 */}
+                <div style={{ background: '#f8fafc', padding: '8px 12px', borderRadius: 6, border: '1px solid #e2e8f0', marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#475569' }}>
+                    <EyeOutlined style={{ color: '#1677ff' }} />
+                    <span>📷 AI 现场配图已研判 (共 2 张)：识别出“重型自卸货车”、“柴油溢流路面”标签，未检测到起火爆炸及人员伤亡体征。</span>
+                  </div>
+                  <Tooltip
+                    title={
+                      <div style={{ maxWidth: 360, fontSize: 12 }}>
+                        <div style={{ fontWeight: 600, marginBottom: 4 }}>AI 深度图文 OCR 抽取全文：</div>
+                        <div>1. 车辆号牌：苏H·87*** 绿皮自卸车；</div>
+                        <div>2. 现场路面：沥青路面有深色液体漫延，已拉起警用隔离警戒带；</div>
+                        <div>3. 虚假要素识别：网帖所附起火浓烟配图系外省旧图拼接，属于恶意夸大事实。</div>
+                      </div>
+                    }
+                  >
+                    <Button type="link" size="small" style={{ padding: 0 }}>
+                      [查看完整 OCR 抽取]
+                    </Button>
+                  </Tooltip>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid #f1f5f9', paddingTop: 10 }}>
+                  <div style={{ fontSize: 12, color: '#94a3b8' }}>
+                    发布账号：淮安身边爆料 · 发布时间：2026-11-16 15:18:22 · 全网转评赞：4.2k
+                  </div>
+                  <Space>
+                    <Button size="small" onClick={() => message.info('已加入 AI 研判池')}>加入研判</Button>
+                    <Button size="small" danger onClick={() => message.success('已下发网安涉警谣言限流处置指令')}>下发核处限流</Button>
+                    <Button size="small" type="primary" onClick={() => message.success('已采纳并加入阶段专报素材')}>加入专报</Button>
+                  </Space>
                 </div>
               </div>
-            </Card>
-          )}
 
-          {/* 公安网端专属：处置 */}
-          {detailStep === 'handle' && currentEnv === 'police' && (
-            <Card
-              title={
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span>重大警情辟谣与多部门应急处置流水</span>
-                  <Tag color="blue">单向回传公安网存档</Tag>
+              {/* 预警帖文卡片 2 */}
+              <div
+                style={{
+                  background: '#fff',
+                  padding: '16px',
+                  borderRadius: 8,
+                  border: '1px solid #e2e8f0',
+                  boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 10 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span style={{ background: '#fef3c7', color: '#d97706', fontSize: 11, fontWeight: 700, padding: '2px 6px', borderRadius: 4 }}>
+                      2 · 现场围观核查
+                    </span>
+                    <span style={{ fontWeight: 600, color: '#1e293b', fontSize: 14 }}>
+                      【微信群朋友圈】清河路北京路口柴油漏一地封路，交警消防全到了
+                    </span>
+                  </div>
+                  <Tag color="orange">事实核查中</Tag>
                 </div>
-              }
-              bordered={false}
-              style={{ borderRadius: 8 }}
-            >
-              <Alert
-                message="情指中枢跨网处置进展"
-                description="针对同城微信群出现的“多死多伤引发火灾”夸大谣言，网安支队已联合平台完成虚假信息标注与同城降权，现场交警通报已同步发布。"
-                type="info"
-                style={{ marginBottom: 20 }}
-              />
-              <Timeline
-                items={[
-                  {
-                    color: 'red',
-                    children: (
-                      <div>
-                        <strong>15:05:12 接警中心立案</strong>
-                        <div style={{ fontSize: 12, color: '#64748b' }}>
-                          110 报警台接报重型渣土车碰撞侧翻、柴油泄漏重大突发警情，评定为红色高危事件。
-                        </div>
-                      </div>
-                    ),
-                  },
-                  {
-                    color: 'purple',
-                    children: (
-                      <div>
-                        <strong>15:10:00 情指免审一键直派</strong>
-                        <div style={{ fontSize: 12, color: '#64748b' }}>
-                          情指中心值班长启动免审通道，跨网直派互联网网安部门启动线上布控与谣言监控。
-                        </div>
-                      </div>
-                    ),
-                  },
-                  {
-                    color: 'blue',
-                    children: (
-                      <div>
-                        <strong>15:25:30 网安 AI 相似合并与谣言截获</strong>
-                        <div style={{ fontSize: 12, color: '#64748b' }}>
-                          网安系统自动匹配近 3 天在办渣土车任务合并线索池，并在微信群发现 3 条夸大虚假帖文。
-                        </div>
-                      </div>
-                    ),
-                  },
-                  {
-                    color: 'green',
-                    children: (
-                      <div>
-                        <strong>15:40:00 权威辟谣发声与同城限流</strong>
-                        <div style={{ fontSize: 12, color: '#64748b' }}>
-                          交警与淮阴分局发布现场初查通报（1人轻微伤无死亡、无二次起火），网安协同平台对不实谣言帖文打标限流。
-                        </div>
-                      </div>
-                    ),
-                  },
-                  {
-                    color: 'gray',
-                    children: (
-                      <div>
-                        <strong>16:30:00 现场清障恢复与舆情降温</strong>
-                        <div style={{ fontSize: 12, color: '#64748b' }}>
-                          柴油清理完毕解除交通管制，同城网络热度回落 85%，事件进入复盘归档阶段。
-                        </div>
-                      </div>
-                    ),
-                  },
-                ]}
-              />
-            </Card>
+
+                <div style={{ fontSize: 13, color: '#475569', lineHeight: '1.6', marginBottom: 12 }}>
+                  路过清河路看到渣土车躺在路中间，味道特别大，交警在指挥掉头，环卫洒水车和沙土车也开过来了，大家下班注意绕行！
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid #f1f5f9', paddingTop: 10 }}>
+                  <div style={{ fontSize: 12, color: '#94a3b8' }}>
+                    发布来源：淮阴同城群聊转发 · 截获时间：2026-11-16 15:24:05 · 传播受众：约 1,800 人
+                  </div>
+                  <Space>
+                    <Button size="small" onClick={() => message.info('已加入研判池')}>加入研判</Button>
+                    <Button size="small" type="primary" onClick={() => message.success('已采纳为现场实况证据')}>加入专报</Button>
+                  </Space>
+                </div>
+              </div>
+            </div>
           )}
 
-          {/* 公安网端专属：报告 (公安网只读调阅与下载专报) */}
+          {/* 公安网端专属：处置 (不左右分栏，顺畅 Tab 切换与抽屉流转) */}
+          {detailStep === 'handle' && currentEnv === 'police' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              {/* 处置概览卡片 (不左右分栏，并排概览) */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+                <div
+                  style={{
+                    background: '#fff',
+                    padding: '14px 18px',
+                    borderRadius: 8,
+                    border: '1px solid #e2e8f0',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                      <GlobalOutlined style={{ color: '#1677ff' }} />
+                      <span style={{ fontWeight: 600, color: '#1e293b', fontSize: 14 }}>网上处置态势</span>
+                      <span style={{ fontSize: 12, color: '#64748b' }}>共 2 条</span>
+                    </div>
+                    <div style={{ fontSize: 12, color: '#64748b' }}>
+                      已打标辟谣 1 条 · 限流处置 1 条 · 待复核 0 条
+                    </div>
+                  </div>
+                  <div style={{ textAlign: 'right' }}>
+                    <span style={{ fontSize: 20, fontWeight: 700, color: '#1677ff' }}>100%</span>
+                    <div style={{ fontSize: 11, color: '#52c41a' }}>处置完结率</div>
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    background: '#fff',
+                    padding: '14px 18px',
+                    borderRadius: 8,
+                    border: '1px solid #e2e8f0',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                      <TeamOutlined style={{ color: '#8b5cf6' }} />
+                      <span style={{ fontWeight: 600, color: '#1e293b', fontSize: 14 }}>两群处置态势</span>
+                      <span style={{ fontSize: 12, color: '#64748b' }}>共 1 群</span>
+                    </div>
+                    <div style={{ fontSize: 12, color: '#64748b' }}>
+                      重点微信群辟谣通报已直发 · 涉警误解已消除
+                    </div>
+                  </div>
+                  <div style={{ textAlign: 'right' }}>
+                    <span style={{ fontSize: 20, fontWeight: 700, color: '#8b5cf6' }}>已平息</span>
+                    <div style={{ fontSize: 11, color: '#64748b' }}>同城群聊情绪</div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 顺畅 Tab 切换 (不左右分栏，单一主轴聚焦) */}
+              <div
+                style={{
+                  background: '#fff',
+                  borderRadius: 8,
+                  border: '1px solid #e2e8f0',
+                  overflow: 'hidden',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '10px 16px',
+                    background: '#f8fafc',
+                    borderBottom: '1px solid #e2e8f0',
+                  }}
+                >
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <Button
+                      type={disposalTab === 'online' ? 'primary' : 'default'}
+                      size="small"
+                      onClick={() => setDisposalTab('online')}
+                    >
+                      网上处置 (2条)
+                    </Button>
+                    <Button
+                      type={disposalTab === 'groups' ? 'primary' : 'default'}
+                      size="small"
+                      onClick={() => setDisposalTab('groups')}
+                    >
+                      两群处置 (1群)
+                    </Button>
+                  </div>
+                  <Button
+                    type="primary"
+                    size="small"
+                    icon={<ThunderboltOutlined />}
+                    onClick={() => message.success('指令已派发至淮阴网安与现场交警处置席')}
+                  >
+                    下发新指令
+                  </Button>
+                </div>
+
+                {disposalTab === 'online' ? (
+                  <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+                    {/* 网上处置单 1 */}
+                    <div
+                      style={{
+                        padding: 14,
+                        border: '1px solid #e2e8f0',
+                        borderRadius: 6,
+                        background: '#fff',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <Tag color="red">严重失实谣言</Tag>
+                          <span style={{ fontWeight: 600, color: '#1e293b' }}>
+                            【今日头条】清河路大车侧翻起火多人伤亡夸大虚假帖文
+                          </span>
+                        </div>
+                        <Space>
+                          <Tag color="green">已平台打标辟谣并降权</Tag>
+                          <Button
+                            size="small"
+                            type="link"
+                            onClick={() => {
+                              setSelectedDisposalItem({
+                                title: '清河路大车侧翻起火多人伤亡夸大帖文',
+                                source: '今日头条自媒体',
+                                status: '已打标辟谣并限流',
+                                history: [
+                                  { time: '15:18', text: '全网爬虫预警捕获失实网帖，AI 匹配谣言倾向度 92%' },
+                                  { time: '15:22', text: '网安民警跨网接收情指直派，协同平台管理员启动应急核查' },
+                                  { time: '15:35', text: '比对交警现场反馈，证实无人员死亡无起火，要求平台打标辟谣' },
+                                  { time: '15:40', text: '平台执行同城降权与虚假信息标签挂载，热度迅速受控' },
+                                ],
+                              });
+                              setDisposalDrawerOpen(true);
+                            }}
+                          >
+                            查看处置流程
+                          </Button>
+                        </Space>
+                      </div>
+                      <div style={{ fontSize: 12, color: '#64748b', marginBottom: 8 }}>
+                        处置措施：联合平台下架虚假现场拼接图片，挂载公安官方通报辟谣标签，降低同城推荐权重 90%。
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12, color: '#94a3b8' }}>
+                        <span>责任民警：网安支队 · 钱警官</span>
+                        <span>处置完结时间：2026-11-16 15:40:22</span>
+                      </div>
+                    </div>
+
+                    {/* 网上处置单 2 */}
+                    <div
+                      style={{
+                        padding: 14,
+                        border: '1px solid #e2e8f0',
+                        borderRadius: 6,
+                        background: '#fff',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <Tag color="blue">官方权威通报</Tag>
+                          <span style={{ fontWeight: 600, color: '#1e293b' }}>
+                            【淮安交警微博】关于清河路与北京北路交叉口突发交通事故的初查通报
+                          </span>
+                        </div>
+                        <Tag color="cyan">已全网权威发声</Tag>
+                      </div>
+                      <div style={{ fontSize: 12, color: '#64748b', marginBottom: 8 }}>
+                        处置措施：第一手通报明确指出事故系转弯避让不当导致侧翻，驾驶人受轻微擦伤，无其他伤亡与起火；柴油已被消防沙土覆盖中。
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12, color: '#94a3b8' }}>
+                        <span>发布单位：淮安交警支队融媒体中心</span>
+                        <span>发布时间：2026-11-16 15:38:00</span>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{ padding: '16px' }}>
+                    <div
+                      style={{
+                        padding: 14,
+                        border: '1px solid #e2e8f0',
+                        borderRadius: 6,
+                        background: '#fff',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <Tag color="purple">重点微信群</Tag>
+                          <span style={{ fontWeight: 600, color: '#1e293b' }}>
+                            【淮阴同城货运交流群】谣言溯源与群内辟谣
+                          </span>
+                        </div>
+                        <Tag color="green">群主协同完成辟谣</Tag>
+                      </div>
+                      <div style={{ fontSize: 12, color: '#64748b', marginBottom: 8 }}>
+                        处置措施：淮阴分局社区网格警联络群主，将官方通报及现场清障视频转发至群内，群友主动撤回不实传言。
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12, color: '#94a3b8' }}>
+                        <span>协同警力：果林派出所 · 社区辅警小张</span>
+                        <span>完成时间：2026-11-16 15:45:10</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 公安网端专属：报告 (呈批稿格式专报) */}
           {detailStep === 'report' && currentEnv === 'police' && (
             <Card
               title={
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span>《警舆同处专报 · 第 02 期》</span>
-                  <Tag color="purple">公安网只读权限: eagle:system:PPOIC:report:police:view</Tag>
+                  <span>《警舆同处专报 · 阶段性报告 (清河路重大警情特刊)》</span>
+                  <Tag color="purple">公安网只读调阅</Tag>
                 </div>
               }
               bordered={false}
               style={{ borderRadius: 8 }}
             >
-              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', padding: 24, borderRadius: 8, maxWidth: 740, margin: '0 auto 20px' }}>
+              <div
+                style={{
+                  background: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  padding: 24,
+                  borderRadius: 8,
+                  maxWidth: 780,
+                  margin: '0 auto 20px',
+                }}
+              >
                 <div style={{ textAlign: 'center', borderBottom: '2px solid #1e293b', paddingBottom: 14, marginBottom: 16 }}>
                   <div style={{ fontSize: 12, color: '#dc2626', fontWeight: 600, letterSpacing: 2 }}>
                     ★ 内部呈批件 · 严禁外传 ★
                   </div>
                   <h2 style={{ fontSize: 20, fontWeight: 700, margin: '8px 0 4px', color: '#1e293b' }}>
-                    《警舆同处专报 · 第 02 期》
+                    《警舆同处专报 · 阶段性报告》
                   </h2>
                   <div style={{ fontSize: 13, color: '#64748b' }}>
-                    淮阴区清河路渣土车碰撞侧翻封路突发事件舆情研判与处置成效专报
+                    清河路与北京北路交叉口突发交通事故辟谣核处与舆情导控专报 (第 02 期)
                   </div>
                 </div>
 
                 <div style={{ fontSize: 13, color: '#334155', lineHeight: '1.8' }}>
-                  <p><strong>一、突发事件与警情概况：</strong>2026-11-16 15:05 110 接报清河路重大侧翻封路警情，情指中心免审直派网安布控。网安 AI 自动合并至在办渣土车关联任务，极速开启 72h 监测。</p>
-                  <p><strong>二、处置成效：</strong>针对同城微信群出现的“多死多伤引发起火”夸大谣言，网警迅速发布第一手事实核查说明（经核实为轻微伤，无人员死亡与起火），谣言在 30 分钟内彻底压降平息。</p>
-                  <p><strong>三、工作经验：</strong>免审直派通道将跨网审批等待时间由常规的 45 分钟缩短至 5 分钟内，赢得了黄金处置窗口期。</p>
+                  <p><strong>一、突发警情与核实情况：</strong>2026-11-16 15:05 110 接报警情称重型渣土车碰撞侧翻封路、柴油溢流。情指中枢值班长启动免审通道直派网安布控。网安 AI 系统快速关联近 3 天在办渣土车任务合并线索池，锁定涉警失实虚假信息。</p>
+                  <p><strong>二、网络舆情演化走势：</strong>事发 15 分钟内，自媒体“淮安身边爆料”配发外地起火图片夸大声称“多死多伤起火”，声量一度蹿升至 4.2k。网安与交警协同在 25 分钟内发布权威初查通报，失实谣言被打标降权，舆情热度迅速回落 85%。</p>
+                  <p><strong>三、跨部门同处成效：</strong>免审直派机制将过去 45 分钟跨网人工审批耗时缩减至 4.8 分钟；交警、消防、网安三方同步联动，成功将网络舆情控制在萌芽窗口期内。</p>
+                  <p><strong>四、下步舆情研判建议：</strong>目前道路清障工作已基本完结，建议交警微发布跟进发布道路恢复通行提示；网安部门持续对重点同城群开展 24 小时巡查防范谣言二次反弹。</p>
                 </div>
 
                 <div style={{ textAlign: 'right', marginTop: 20, fontSize: 12, color: '#64748b' }}>
-                  编制单位：淮安市公安局网安支队 · 单向同步至公安网情指中枢
+                  编制部门：市局指挥中心、网安支队 · 单向摆渡公安网存档
                 </div>
               </div>
 
               <div style={{ textAlign: 'center' }}>
                 <Space size="middle">
-                  <Button icon={<EyeOutlined />} onClick={() => message.success('公安网端领导在线全屏预览专报')}>
+                  <Button icon={<EyeOutlined />} onClick={() => message.success('已开启领导大屏在线预览模式')}>
                     在线全屏预览专报
                   </Button>
-                  <Button type="primary" icon={<DownloadOutlined />} onClick={() => message.success('已下载脱敏 PDF 归档专报')}>
-                    下载脱敏 PDF 专报
+                  <Button type="primary" icon={<DownloadOutlined />} onClick={() => message.success('已下载脱敏加密 PDF 专报')}>
+                    导出加密 PDF 归档
                   </Button>
                 </Space>
               </div>
             </Card>
           )}
 
-          {/* 公安网端专属：复盘 */}
+          {/* 公安网端专属：复盘 (四维评分与 6 阶段全周期闭环全景时间轴) */}
           {detailStep === 'review' && currentEnv === 'police' && (
             <Card
               title={
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                   <span>跨部门情指协同处置复盘评估报告</span>
-                  <Tag color="green">综合考评：98.5分 (优)</Tag>
+                  <Tag color="green">综合考评：94.0分 (优秀)</Tag>
                 </div>
               }
               bordered={false}
               style={{ borderRadius: 8 }}
             >
               <Alert
-                message="结案归档完成 · 免审直派高效协同典型案例"
-                description="本事件通过公安网情指中枢免审直派与网安 AI 相似合并，创下最快辟谣平息记录，全流程可溯源留痕。"
+                message="结案归档完成 · 典型免审直派跨网协同实战案例"
+                description="本事件通过公安网情指免审一键直派与互联网网安 AI 相似合并，创下最快辟谣平息记录，各流转节点具备防篡改单向数据留痕。"
                 type="success"
                 showIcon
                 style={{ marginBottom: 18 }}
               />
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
-                <div style={{ background: '#f8fafc', padding: 16, borderRadius: 8, border: '1px solid #e2e8f0', textAlign: 'center' }}>
-                  <div style={{ fontSize: 13, color: '#64748b', marginBottom: 4 }}>指令响应时效</div>
-                  <div style={{ fontSize: 24, fontWeight: 700, color: '#1677ff' }}>4.8 分钟</div>
-                  <div style={{ fontSize: 11, color: '#52c41a', marginTop: 4 }}>优于平均指标 89%</div>
+
+              {/* 四维量化评分 */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14, marginBottom: 20 }}>
+                <div style={{ background: '#f8fafc', padding: 14, borderRadius: 8, border: '1px solid #e2e8f0', textAlign: 'center' }}>
+                  <div style={{ fontSize: 12, color: '#64748b', marginBottom: 2 }}>响应速度</div>
+                  <div style={{ fontSize: 22, fontWeight: 700, color: '#1677ff' }}>96 分</div>
+                  <div style={{ fontSize: 11, color: '#52c41a', marginTop: 2 }}>免审直派耗时 4.8min</div>
                 </div>
-                <div style={{ background: '#f8fafc', padding: 16, borderRadius: 8, border: '1px solid #e2e8f0', textAlign: 'center' }}>
-                  <div style={{ fontSize: 13, color: '#64748b', marginBottom: 4 }}>网络谣言压降耗时</div>
-                  <div style={{ fontSize: 24, fontWeight: 700, color: '#52c41a' }}>35 分钟</div>
-                  <div style={{ fontSize: 11, color: '#52c41a', marginTop: 4 }}>黄金窗口期压制</div>
+                <div style={{ background: '#f8fafc', padding: 14, borderRadius: 8, border: '1px solid #e2e8f0', textAlign: 'center' }}>
+                  <div style={{ fontSize: 12, color: '#64748b', marginBottom: 2 }}>处置效果</div>
+                  <div style={{ fontSize: 22, fontWeight: 700, color: '#52c41a' }}>95 分</div>
+                  <div style={{ fontSize: 11, color: '#52c41a', marginTop: 2 }}>谣言 35min 彻底平息</div>
                 </div>
-                <div style={{ background: '#f8fafc', padding: 16, borderRadius: 8, border: '1px solid #e2e8f0', textAlign: 'center' }}>
-                  <div style={{ fontSize: 13, color: '#64748b', marginBottom: 4 }}>数据防篡改校验</div>
-                  <div style={{ fontSize: 24, fontWeight: 700, color: '#722ed1' }}>100% 通过</div>
-                  <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>单向网闸全流程留痕</div>
+                <div style={{ background: '#f8fafc', padding: 14, borderRadius: 8, border: '1px solid #e2e8f0', textAlign: 'center' }}>
+                  <div style={{ fontSize: 12, color: '#64748b', marginBottom: 2 }}>信息准确性</div>
+                  <div style={{ fontSize: 22, fontWeight: 700, color: '#fa8c16' }}>94 分</div>
+                  <div style={{ fontSize: 11, color: '#fa8c16', marginTop: 2 }}>现场情况 100% 查实</div>
                 </div>
+                <div style={{ background: '#f8fafc', padding: 14, borderRadius: 8, border: '1px solid #e2e8f0', textAlign: 'center' }}>
+                  <div style={{ fontSize: 12, color: '#64748b', marginBottom: 2 }}>协同配合</div>
+                  <div style={{ fontSize: 22, fontWeight: 700, color: '#722ed1' }}>93 分</div>
+                  <div style={{ fontSize: 11, color: '#722ed1', marginTop: 2 }}>交警/消防/网安三方联动</div>
+                </div>
+              </div>
+
+              {/* 三大实战复盘模块 */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14, marginBottom: 20 }}>
+                <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', padding: 14, borderRadius: 8 }}>
+                  <div style={{ fontWeight: 600, color: '#166534', marginBottom: 6 }}>💡 处置亮点</div>
+                  <div style={{ fontSize: 12, color: '#15803d', lineHeight: '1.6' }}>
+                    1. 情指中枢红色高危免审一键直派，抢占辟谣黄金处置窗口期；<br />
+                    2. AI 相似检测精准合并在办渣土车任务线索池，避免重复布控与人力浪费。
+                  </div>
+                </div>
+                <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', padding: 14, borderRadius: 8 }}>
+                  <div style={{ fontWeight: 600, color: '#1e40af', marginBottom: 6 }}>📈 改进建议</div>
+                  <div style={{ fontSize: 12, color: '#1d4ed8', lineHeight: '1.6' }}>
+                    1. 针对重点同城短视频平台应建立机器直连限流通道，压缩人工审核耗时；<br />
+                    2. 强化夜间时段渣土车路损与超速隐患的常态化网格巡查。
+                  </div>
+                </div>
+                <div style={{ background: '#faf5ff', border: '1px solid #e9d5ff', padding: 14, borderRadius: 8 }}>
+                  <div style={{ fontWeight: 600, color: '#6b21a8', marginBottom: 6 }}>📚 经验沉淀</div>
+                  <div style={{ fontSize: 12, color: '#7e22ce', lineHeight: '1.6' }}>
+                    形成《重大交通事故警情免审直派与涉警谣言阻断标准化预案》，沉淀入蓝鹰处置策略专家知识库。
+                  </div>
+                </div>
+              </div>
+
+              {/* 6 阶段全生命周期闭环时间轴 */}
+              <div style={{ background: '#f8fafc', padding: 16, borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                <div style={{ fontWeight: 600, color: '#1e293b', marginBottom: 14 }}>
+                  全生命周期协同处置流水闭环 (单向数据防篡改留痕)
+                </div>
+                <Timeline
+                  items={[
+                    {
+                      color: 'red',
+                      children: (
+                        <div>
+                          <strong>15:05:12 接警中心立案</strong>
+                          <div style={{ fontSize: 12, color: '#64748b' }}>
+                            110 报警台接报清河路重大侧翻封路警情，评定为红色高危事件。
+                          </div>
+                        </div>
+                      ),
+                    },
+                    {
+                      color: 'purple',
+                      children: (
+                        <div>
+                          <strong>15:10:00 情指免审一键直派</strong>
+                          <div style={{ fontSize: 12, color: '#64748b' }}>
+                            情指中心值班长启动免审通道，跨网直派互联网网安部门启动线上布控与谣言监控。
+                          </div>
+                        </div>
+                      ),
+                    },
+                    {
+                      color: 'blue',
+                      children: (
+                        <div>
+                          <strong>15:25:30 网安 AI 相似合并与谣言截获</strong>
+                          <div style={{ fontSize: 12, color: '#64748b' }}>
+                            网安系统自动匹配近 3 天在办渣土车任务合并线索池，截获失实谣言帖文。
+                          </div>
+                        </div>
+                      ),
+                    },
+                    {
+                      color: 'green',
+                      children: (
+                        <div>
+                          <strong>15:40:00 权威辟谣发声与同城限流</strong>
+                          <div style={{ fontSize: 12, color: '#64748b' }}>
+                            交警支队发布现场初查通报，网安协同平台对不实谣言帖文打标限流。
+                          </div>
+                        </div>
+                      ),
+                    },
+                    {
+                      color: 'orange',
+                      children: (
+                        <div>
+                          <strong>16:15:00 阶段专报编制与单向同步</strong>
+                          <div style={{ fontSize: 12, color: '#64748b' }}>
+                            自动生成《警舆同处专报 · 阶段性报告 (特刊)》单向回传公安网存档。
+                          </div>
+                        </div>
+                      ),
+                    },
+                    {
+                      color: 'gray',
+                      children: (
+                        <div>
+                          <strong>16:30:00 现场清障恢复与结案复盘</strong>
+                          <div style={{ fontSize: 12, color: '#64748b' }}>
+                            柴油清理完毕解除交通管制，同城网络热度回落 85%，综合考评 94 分结案归档。
+                          </div>
+                        </div>
+                      ),
+                    },
+                  ]}
+                />
               </div>
             </Card>
           )}
@@ -1123,6 +1619,48 @@ export const ScenarioJointTopDown: React.FC = () => {
             />
           </div>
         </div>
+      </Drawer>
+
+      {/* 处置详情流水抽屉 (右侧滑出查看，不挤占主屏) */}
+      <Drawer
+        title={
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <SettingOutlined style={{ color: '#1677ff' }} />
+            <span>处置流转全息记录 · {selectedDisposalItem?.title || '处置详情'}</span>
+          </div>
+        }
+        open={disposalDrawerOpen}
+        onClose={() => setDisposalDrawerOpen(false)}
+        width={560}
+      >
+        {selectedDisposalItem && (
+          <div>
+            <div style={{ background: '#f8fafc', padding: 12, borderRadius: 6, marginBottom: 16 }}>
+              <div style={{ fontWeight: 600, color: '#1e293b', marginBottom: 4 }}>
+                {selectedDisposalItem.title}
+              </div>
+              <div style={{ fontSize: 12, color: '#64748b' }}>
+                信息来源：{selectedDisposalItem.source} · 当前状态：
+                <Tag color="green" style={{ marginLeft: 4 }}>{selectedDisposalItem.status}</Tag>
+              </div>
+            </div>
+
+            <div style={{ fontWeight: 600, color: '#1e293b', marginBottom: 12 }}>
+              协同处置时序追踪：
+            </div>
+            <Timeline
+              items={selectedDisposalItem.history?.map((h: any, idx: number) => ({
+                color: idx === selectedDisposalItem.history.length - 1 ? 'green' : 'blue',
+                children: (
+                  <div>
+                    <div style={{ fontSize: 12, fontWeight: 600, color: '#1e293b' }}>{h.time}</div>
+                    <div style={{ fontSize: 12, color: '#475569' }}>{h.text}</div>
+                  </div>
+                ),
+              })) || []}
+            />
+          </div>
+        )}
       </Drawer>
     </div>
   );

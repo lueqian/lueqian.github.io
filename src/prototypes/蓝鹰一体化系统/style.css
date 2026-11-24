@@ -6198,6 +6198,165 @@
   font-weight: bold !important;
 }
 
+/* 业务状态漏斗 Tab 样式 */
+.status-funnel-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 6px 14px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+
+.funnel-tabs {
+  display: flex;
+  gap: 8px;
+}
+
+.funnel-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #475569;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  user-select: none;
+}
+
+.funnel-tab:hover {
+  background: #f1f5f9;
+  color: #1e293b;
+}
+
+.funnel-tab.active {
+  background: #eff6ff;
+  color: #2563eb;
+  font-weight: 600;
+}
+
+.funnel-count {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: #e2e8f0;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.funnel-tab.active .funnel-count {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.funnel-count.pending {
+  background: #ffedd5;
+  color: #c2410c;
+}
+
+.funnel-tab.active .funnel-count.pending {
+  background: #ea580c;
+  color: #ffffff;
+}
+
+.funnel-quick-stats {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.stat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.stat-pill .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.stat-pill .dot.red { background: #ef4444; }
+.stat-pill .dot.orange { background: #f97316; }
+.stat-pill .dot.yellow { background: #eab308; }
+.stat-pill .dot.blue { background: #3b82f6; }
+
+/* AI 态势快报重构 */
+.ai-briefing-card {
+  background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%);
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.05);
+}
+
+.ai-briefing-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.briefing-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.briefing-risk-summary {
+  font-size: 13px;
+  color: #334155;
+  font-weight: 500;
+}
+
+.briefing-time-badge {
+  font-size: 11px;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+}
+
+.ai-briefing-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.briefing-events-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.briefing-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.briefing-action-advice {
+  font-size: 12px;
+  color: #475569;
+  line-height: 1.5;
+  background: rgba(255, 255, 255, 0.6);
+  padding: 4px 8px;
+  border-radius: 4px;
+  border-left: 3px solid #2563eb;
+}
+
 /* AI智能摘要 */
 .ai-summary-card {
   background: linear-gradient(135deg, #f0f5ff 0%, #e6f7ff 100%);
