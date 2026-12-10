@@ -190,7 +190,7 @@ const BlueEagleIntegratedSystem = forwardRef<AxureHandle, AxureProps>(function B
       case 'source-control-cq':
         return <SourceControlCQ />;
       case 'monitor-warning':
-        return <MonitorWarning />;
+        return <MonitorWarning onManualReport={() => setActivePage('manual-report')} />;
       case 'emergency-response':
         return <EmergencyResponse />;
       case 'review-summary':
