@@ -1,4 +1,12 @@
+export type NetworkEnv = 'internet' | 'police';
+
 export type PermissionKey =
+  | 'eagle:system:PPOIC:detail:internet:view'
+  | 'eagle:system:PPOIC:detail:police:view'
+  | 'eagle:system:PPOIC:monitor:internet:view'
+  | 'eagle:system:PPOIC:disposal:police:view'
+  | 'eagle:system:PPOIC:report:police:view'
+  | 'eagle:system:PPOIC:review:police:view'
   | 'eagle:system:PPOIC:canExport'
   | 'eagle:system:PPOIC:canApprove'
   | 'eagle:system:PPOIC:canCreateEvent'
@@ -50,17 +58,16 @@ export interface IntranetAlertRecord {
   CJYXM: string; // 处警员姓名
   CJCS: string; // 处警措施
   GXSJC: number; // 更新时间戳
-  coDisposeStatus: 'PENDING' | 'OPENED';
-  eventId?: string;
-  openedBy?: string;
-  openedAt?: string;
-  openedVisibleDepts?: string[];
+  linkStatus: 'UNLINKED' | 'LINKED';
+  linkedEventId?: string;
+  linkedBy?: string;
+  linkedAt?: string;
 }
 
 export type RiskLevel = '红色' | '橙色' | '黄色' | '蓝色';
 export type EventStatus = 'processing' | 'pendingControl' | 'done';
 export type TrendLabel = '急速扩散' | '持续上升' | '缓慢上升' | '平稳' | '下降';
-export type EventSourceType = 'APP' | 'MANUAL' | 'INTRANET';
+export type EventSourceType = 'APP' | 'MANUAL';
 
 export interface SceneMediaFile {
   id: string;
@@ -261,7 +268,10 @@ export interface EventItem {
   reporter: string;
   address: string;
   sourceType: EventSourceType;
-  intranetAlert?: IntranetAlertRecord;
+  syncedToPoliceAt: string;
+  linkedAlertId?: string;
+  linkedBy?: string;
+  linkedAt?: string;
   volume: number;
   spreadRate24: number;
   originalCount: number;

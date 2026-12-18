@@ -10,6 +10,7 @@ import {
   Modal,
   Select,
   Tag,
+  Tooltip,
 } from 'antd';
 import {
   CheckCircle2,
@@ -44,8 +45,6 @@ export const Stage2ControlDeploy: React.FC<{ onEdit: () => void }> = ({ onEdit }
     toggleSceneChecklist,
     submitSceneFeedback,
     syncAiReportToStageReport,
-    setDetailStep,
-    setDisposalSubTab,
   } = useAppStore();
 
   const [selectedArticleIds, setSelectedArticleIds] = useState<string[]>([]);
@@ -246,17 +245,11 @@ export const Stage2ControlDeploy: React.FC<{ onEdit: () => void }> = ({ onEdit }
                             </Tag>
                           </div>
                           {art.disposed ? (
-                            <Button
-                              type="link"
-                              size="small"
-                              className="!p-0 text-[#009966]"
-                              onClick={() => {
-                                setDetailStep('dispose');
-                                setDisposalSubTab('online');
-                              }}
-                            >
-                              已进入网上处置 →
-                            </Button>
+                            <Tooltip title="互联网端禁止操作处置，请切换至公安网端【处置】模块跟进">
+                              <Tag color="success" className="!m-0 text-[11px]">
+                                已提交处置 · 已回传公安网
+                              </Tag>
+                            </Tooltip>
                           ) : (
                             <Tag className="!m-0 text-[11px]">待研判处置</Tag>
                           )}
@@ -564,7 +557,7 @@ export const Stage2ControlDeploy: React.FC<{ onEdit: () => void }> = ({ onEdit }
                                 </span>
                                 {post.disposed && (
                                   <Tag color="success" className="!m-0 text-[11px]">
-                                    已提交处置
+                                    已提交并回传公安网
                                   </Tag>
                                 )}
                               </div>
@@ -823,7 +816,7 @@ export const Stage2ControlDeploy: React.FC<{ onEdit: () => void }> = ({ onEdit }
               setAiReportModalOpen(false);
             }}
           >
-            同步至阶段报告
+            同步至公安网【报告】模块
           </Button>,
         ]}
       >

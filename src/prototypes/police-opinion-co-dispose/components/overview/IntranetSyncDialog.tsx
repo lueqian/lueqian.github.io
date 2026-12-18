@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Alert,
   App,
   Button,
   Empty,
   Input,
   Modal,
+  Popconfirm,
   Segmented,
   Select,
   Table,
@@ -16,11 +18,12 @@ import {
   ArrowRight,
   Copy,
   LayoutGrid,
+  Link2,
   List,
-  PlusCircle,
   RefreshCw,
   Search,
   ShieldAlert,
+  Unlink,
 } from 'lucide-react';
 import { formatTimestamp } from '../../mock-data';
 import { useAppStore } from '../../store';
@@ -33,14 +36,16 @@ export const IntranetSyncDialog: React.FC = () => {
     intranetSyncDialogOpen,
     setIntranetSyncDialogOpen,
     intranetAlerts,
-    pendingIntranetCount,
+    unlinkedAlertCount,
     refreshIntranetAlerts,
-    openIntranetCreateDialog,
+    openBindAlertToEventModal,
+    unbindAlertFromEvent,
+    getLinkedEventByAlert,
     openEventDetail,
   } = useAppStore();
 
   const [viewMode, setViewMode] = useState<'table' | 'card'>('table');
-  const [statusTab, setStatusTab] = useState<'ALL' | 'PENDING' | 'OPENED'>('ALL');
+  const [statusTab, setStatusTab] = useState<'ALL' | 'UNLINKED' | 'LINKED'>('ALL');
   const [keyword, setKeyword] = useState('');
   const [reasonFilter, setReasonFilter] = useState<string | undefined>(undefined);
 
@@ -53,7 +58,7 @@ export const IntranetSyncDialog: React.FC = () => {
   const filteredAlerts = useMemo(() => {
     return intranetAlerts
       .filter((item) => {
-        if (statusTab !== 'ALL' && item.coDisposeStatus !== statusTab) return false;
+        if (statusTab !== 'ALL' && item.linkStatus !== statusTab) return false;
         if (reasonFilter && item.AYMC !== reasonFilter) return false;
         if (keyword.trim()) {
           const q = keyword.trim().toLowerCase();
@@ -177,56 +182,81 @@ export const IntranetSyncDialog: React.FC = () => {
       ),
     },
     {
-      title: '布控状态',
-      dataIndex: 'coDisposeStatus',
-      key: 'coDisposeStatus',
-      width: 88,
-      align: 'center',
-      render: (status: IntranetAlertRecord['coDisposeStatus']) =>
-        status === 'OPENED' ? (
-          <Tag color="success" className="!m-0">
-            已开启
-          </Tag>
-        ) : (
+      title: '关联布控状态',
+      dataIndex: 'linkStatus',
+      key: 'linkStatus',
+      width: 170,
+      render: (status: IntranetAlertRecord['linkStatus'], record) => {
+        if (status === 'LINKED') {
+          const linkedEv = getLinkedEventByAlert(record);
+          return (
+            <div className="space-y-0.5">
+              <Tag color="success" className="!m-0">
+                已关联布控
+              </Tag>
+              {linkedEv && (
+                <div className="text-[11px] text-[#009966] truncate max-w-[155px]" title={linkedEv.title}>
+                  {linkedEv.title}
+                </div>
+              )}
+            </div>
+          );
+        }
+        return (
           <Tag color="warning" className="!m-0">
-            待开启
+            待绑定
           </Tag>
-        ),
+        );
+      },
     },
     {
       title: '操作',
       key: 'action',
-      width: 108,
+      width: 150,
       align: 'center',
       fixed: 'right',
       render: (_, record) =>
-        record.coDisposeStatus === 'PENDING' ? (
+        record.linkStatus === 'UNLINKED' ? (
           <Button
             type="primary"
             size="small"
-            icon={<PlusCircle className="w-3.5 h-3.5" />}
+            icon={<Link2 className="w-3.5 h-3.5" />}
             onClick={(e) => {
               e.stopPropagation();
-              openIntranetCreateDialog(record);
+              openBindAlertToEventModal(record.ZLDBH);
             }}
           >
-            开启同处
+            绑定事件
           </Button>
         ) : (
-          <Button
-            size="small"
-            className="!text-[#009966] !border-[#009966]"
-            icon={<ArrowRight className="w-3.5 h-3.5" />}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (record.eventId) {
-                setIntranetSyncDialogOpen(false);
-                openEventDetail(record.eventId, 'control', 'network');
-              }
-            }}
-          >
-            查看事件
-          </Button>
+          <div className="flex items-center justify-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+            <Button
+              size="small"
+              className="!text-[#009966] !border-[#009966]"
+              icon={<ArrowRight className="w-3 h-3" />}
+              onClick={() => {
+                if (record.linkedEventId) {
+                  setIntranetSyncDialogOpen(false);
+                  openEventDetail(record.linkedEventId, 'detail');
+                }
+              }}
+            >
+              查看
+            </Button>
+            {record.linkedEventId && (
+              <Popconfirm
+                title="确认取消关联？"
+                description="取消关联后可重新选择其他互联网回传事件"
+                okText="确认"
+                cancelText="取消"
+                onConfirm={() => unbindAlertFromEvent(record.ZLDBH, record.linkedEventId!)}
+              >
+                <Button size="small" danger icon={<Unlink className="w-3 h-3" />}>
+                  取消关联
+                </Button>
+              </Popconfirm>
+            )}
+          </div>
         ),
     },
   ];
@@ -235,7 +265,7 @@ export const IntranetSyncDialog: React.FC = () => {
     <Modal
       open={intranetSyncDialogOpen}
       onCancel={() => setIntranetSyncDialogOpen(false)}
-      width={1200}
+      width={1220}
       style={{ maxWidth: '94vw', top: 36 }}
       footer={[
         <Button key="close" onClick={() => setIntranetSyncDialogOpen(false)}>
@@ -249,11 +279,11 @@ export const IntranetSyncDialog: React.FC = () => {
               <ShieldAlert className="w-4 h-4" />
             </div>
             <span className="text-[16px] font-semibold text-[#222]">
-              内网警情同步台账
+              专网警情同步台账（公安网端）
             </span>
-            {pendingIntranetCount > 0 && (
+            {unlinkedAlertCount > 0 && (
               <Tag color="red" className="!m-0 font-semibold">
-                {pendingIntranetCount} 条待开启
+                {unlinkedAlertCount} 条待绑定事件
               </Tag>
             )}
             <span className="text-[12px] font-normal text-[#666]">
@@ -271,18 +301,24 @@ export const IntranetSyncDialog: React.FC = () => {
       }
     >
       <div className="space-y-3 pt-1">
+        <Alert
+          type="info"
+          showIcon
+          message="内网警情不可直接同步至互联网端：请值班人员切换至互联网端手动建单布控，待互联网数据回传至公安网后，在此点击「绑定事件」完成 1:1 关联闭环。"
+        />
+
         {/* 筛选与视图切换条 */}
         <div className="flex items-center justify-between gap-3 flex-wrap bg-[#F6F7FB] p-2.5 rounded-lg border border-[#EAECEF]">
           <div className="flex items-center gap-2.5 flex-wrap">
             <Segmented
               value={statusTab}
-              onChange={(val) => setStatusTab(val as 'ALL' | 'PENDING' | 'OPENED')}
+              onChange={(val) => setStatusTab(val as 'ALL' | 'UNLINKED' | 'LINKED')}
               options={[
                 { label: `全部 (${intranetAlerts.length})`, value: 'ALL' },
-                { label: `待开启 (${pendingIntranetCount})`, value: 'PENDING' },
+                { label: `待绑定 (${unlinkedAlertCount})`, value: 'UNLINKED' },
                 {
-                  label: `已开启 (${intranetAlerts.length - pendingIntranetCount})`,
-                  value: 'OPENED',
+                  label: `已关联布控 (${intranetAlerts.length - unlinkedAlertCount})`,
+                  value: 'LINKED',
                 },
               ]}
             />
@@ -346,14 +382,21 @@ export const IntranetSyncDialog: React.FC = () => {
               }}
               expandable={{
                 expandRowByClick: true,
-                expandedRowRender: (record) => (
-                  <div className="py-1 px-2">
-                    <IntranetAlertCard alert={record} compact />
-                  </div>
-                ),
+                expandedRowRender: (record) => {
+                  const linkedEv = getLinkedEventByAlert(record);
+                  return (
+                    <div className="py-1 px-2">
+                      <IntranetAlertCard
+                        alert={record}
+                        compact
+                        linkedEventTitle={linkedEv?.title}
+                      />
+                    </div>
+                  );
+                },
               }}
               locale={{
-                emptyText: <Empty description="暂无匹配的内网同步警情记录" />,
+                emptyText: <Empty description="暂无匹配的专网同步警情记录" />,
               }}
             />
           </div>
@@ -361,41 +404,59 @@ export const IntranetSyncDialog: React.FC = () => {
           /* 卡片视图 */
           <div className="max-h-[540px] overflow-y-auto pr-1 space-y-3 jytc-scroll">
             {filteredAlerts.length > 0 ? (
-              filteredAlerts.map((alert) => (
-                <IntranetAlertCard
-                  key={alert.ZLDBH}
-                  alert={alert}
-                  actionNode={
-                    alert.coDisposeStatus === 'PENDING' ? (
-                      <Button
-                        type="primary"
-                        size="small"
-                        icon={<PlusCircle className="w-3.5 h-3.5" />}
-                        onClick={() => openIntranetCreateDialog(alert)}
-                      >
-                        开启警舆同处
-                      </Button>
-                    ) : (
-                      <Button
-                        size="small"
-                        className="!text-[#009966] !border-[#009966]"
-                        icon={<ArrowRight className="w-3.5 h-3.5" />}
-                        onClick={() => {
-                          if (alert.eventId) {
-                            setIntranetSyncDialogOpen(false);
-                            openEventDetail(alert.eventId, 'control', 'network');
-                          }
-                        }}
-                      >
-                        查看关联事件
-                      </Button>
-                    )
-                  }
-                />
-              ))
+              filteredAlerts.map((alert) => {
+                const linkedEv = getLinkedEventByAlert(alert);
+                return (
+                  <IntranetAlertCard
+                    key={alert.ZLDBH}
+                    alert={alert}
+                    linkedEventTitle={linkedEv?.title}
+                    actionNode={
+                      alert.linkStatus === 'UNLINKED' ? (
+                        <Button
+                          type="primary"
+                          size="small"
+                          icon={<Link2 className="w-3.5 h-3.5" />}
+                          onClick={() => openBindAlertToEventModal(alert.ZLDBH)}
+                        >
+                          绑定互联网事件
+                        </Button>
+                      ) : (
+                        <div className="flex items-center gap-1.5">
+                          <Button
+                            size="small"
+                            className="!text-[#009966] !border-[#009966]"
+                            icon={<ArrowRight className="w-3.5 h-3.5" />}
+                            onClick={() => {
+                              if (alert.linkedEventId) {
+                                setIntranetSyncDialogOpen(false);
+                                openEventDetail(alert.linkedEventId, 'detail');
+                              }
+                            }}
+                          >
+                            查看关联事件
+                          </Button>
+                          {alert.linkedEventId && (
+                            <Popconfirm
+                              title="确认取消关联？"
+                              okText="确认"
+                              cancelText="取消"
+                              onConfirm={() => unbindAlertFromEvent(alert.ZLDBH, alert.linkedEventId!)}
+                            >
+                              <Button size="small" danger icon={<Unlink className="w-3.5 h-3.5" />}>
+                                取消关联
+                              </Button>
+                            </Popconfirm>
+                          )}
+                        </div>
+                      )
+                    }
+                  />
+                );
+              })
             ) : (
               <div className="py-12">
-                <Empty description="暂无匹配的内网同步警情记录" />
+                <Empty description="暂无匹配的专网同步警情记录" />
               </div>
             )}
           </div>

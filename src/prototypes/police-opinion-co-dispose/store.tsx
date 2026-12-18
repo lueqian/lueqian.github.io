@@ -21,10 +21,12 @@ import {
   MessageItem,
   MessageType,
   NetworkControlConfig,
+  NetworkEnv,
   OnlineDisposalItem,
   PermissionKey,
   ReviewSummaryData,
   RiskLevel,
+  RolePreset,
   SceneCommandRecord,
   StageReportItem,
   WsStatus,
@@ -33,13 +35,20 @@ import {
 export type DetailStepKey = 'detail' | 'control' | 'dispose' | 'report' | 'review';
 export type ControlSubTabKey = 'network' | 'scene' | 'person';
 export type DisposalSubTabKey = 'online' | 'group';
+export type AppViewKey = 'overview' | 'detail' | 'rolePermissions';
 
 export interface CreateDialogContext {
   open: boolean;
-  mode: 'create' | 'control' | 'intranet';
-  intranetAlert?: IntranetAlertRecord;
+  mode: 'create' | 'control';
   approvalItem?: ApprovalItem;
   prefillMessage?: MessageItem;
+}
+
+export interface BindModalState {
+  open: boolean;
+  mode: 'alertToEvent' | 'eventToAlert';
+  alertId?: string;
+  eventId?: string;
 }
 
 export interface DesktopNoticeState {
@@ -58,12 +67,23 @@ function nowTimeStr(): string {
 }
 
 interface StoreContextValue {
+  networkEnv: NetworkEnv;
+  setNetworkEnv: (env: NetworkEnv) => void;
+  roles: RolePreset[];
   currentUser: CurrentUser;
   switchRole: (roleId: string) => void;
   togglePermission: (key: PermissionKey) => void;
+  updateRolePermission: (roleId: string, key: PermissionKey, value: boolean) => void;
+  batchUpdateRolePermissions: (
+    roleId: string,
+    patch: Partial<Record<PermissionKey, boolean>>
+  ) => void;
   hasPermission: (key: PermissionKey) => boolean;
+  hasModuleEntryAccess: (env?: NetworkEnv) => boolean;
+  getAllowedDetailSteps: (env?: NetworkEnv) => DetailStepKey[];
 
-  view: 'overview' | 'detail';
+  view: AppViewKey;
+  setView: (view: AppViewKey) => void;
   activeEventId: string;
   activeEvent: EventItem | null;
   detailStep: DetailStepKey;
@@ -84,7 +104,9 @@ interface StoreContextValue {
   events: EventItem[];
   visibleEvents: EventItem[];
   intranetAlerts: IntranetAlertRecord[];
-  pendingIntranetCount: number;
+  unlinkedAlertCount: number;
+  getLinkedAlertByEvent: (event: EventItem) => IntranetAlertRecord | null;
+  getLinkedEventByAlert: (alert: IntranetAlertRecord) => EventItem | null;
   approvals: ApprovalItem[];
   pendingApprovalCount: number;
   commandTemplates: CommandTemplate[];
@@ -105,9 +127,19 @@ interface StoreContextValue {
 
   // 全局弹窗控制
   createDialog: CreateDialogContext;
-  openCreateEventDialog: (mode?: 'create' | 'control' | 'intranet', extra?: Partial<CreateDialogContext>) => void;
+  openCreateEventDialog: (
+    mode?: 'create' | 'control',
+    extra?: Partial<CreateDialogContext>
+  ) => void;
   closeCreateEventDialog: () => void;
-  openIntranetCreateDialog: (alert: IntranetAlertRecord) => void;
+  alertDetailModalAlert: IntranetAlertRecord | null;
+  setAlertDetailModalAlert: (alert: IntranetAlertRecord | null) => void;
+  bindModal: BindModalState;
+  openBindAlertToEventModal: (alertZldbh: string) => void;
+  openBindEventToAlertModal: (eventId: string) => void;
+  closeBindModal: () => void;
+  bindAlertToEvent: (alertZldbh: string, eventId: string) => void;
+  unbindAlertFromEvent: (alertZldbh: string, eventId: string) => void;
   approvalDialogOpen: boolean;
   setApprovalDialogOpen: (open: boolean) => void;
   commandDialogOpen: boolean;
@@ -134,7 +166,6 @@ interface StoreContextValue {
     networkConfig: NetworkControlConfig;
     aiJudgement: EventItem['aiJudgement'];
     sourceType: EventItem['sourceType'];
-    intranetAlert?: IntranetAlertRecord;
   }) => EventItem;
   updateEventConfig: (
     eventId: string,
@@ -189,6 +220,11 @@ const StoreContext = createContext<StoreContextValue | null>(null);
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { message } = App.useApp();
 
+  const [networkEnv, setNetworkEnvState] = useState<NetworkEnv>('police');
+  const [roles, setRoles] = useState<RolePreset[]>(() =>
+    ROLE_PRESETS.map((r) => ({ ...r, permissions: { ...r.permissions } }))
+  );
+
   const [currentUser, setCurrentUser] = useState<CurrentUser>(() => ({
     id: ROLE_PRESETS[0].id,
     name: ROLE_PRESETS[0].name,
@@ -198,7 +234,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     permissions: { ...ROLE_PRESETS[0].permissions },
   }));
 
-  const [view, setView] = useState<'overview' | 'detail'>('overview');
+  const [view, setView] = useState<AppViewKey>('overview');
   const [activeEventId, setActiveEventId] = useState<string>('');
   const [detailStep, setDetailStep] = useState<DetailStepKey>('detail');
   const [controlSubTab, setControlSubTab] = useState<ControlSubTabKey>('scene');
@@ -219,6 +255,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     open: false,
     mode: 'create',
   });
+  const [alertDetailModalAlert, setAlertDetailModalAlert] = useState<IntranetAlertRecord | null>(null);
+  const [bindModal, setBindModal] = useState<BindModalState>({
+    open: false,
+    mode: 'alertToEvent',
+  });
   const [approvalDialogOpen, setApprovalDialogOpen] = useState(false);
   const [commandDialogOpen, setCommandDialogOpen] = useState(false);
   const [intranetSyncDialogOpen, setIntranetSyncDialogOpen] = useState(false);
@@ -227,7 +268,69 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const hasPermission = (key: PermissionKey) => !!currentUser.permissions[key];
 
-  // 按当前登录用户所属部门进行可见事件过滤
+  const getAllowedDetailStepsFor = (
+    perms: Record<PermissionKey, boolean>,
+    env: NetworkEnv
+  ): DetailStepKey[] => {
+    if (env === 'internet') {
+      const steps: DetailStepKey[] = [];
+      if (perms['eagle:system:PPOIC:detail:internet:view']) steps.push('detail');
+      if (perms['eagle:system:PPOIC:monitor:internet:view']) steps.push('control');
+      return steps;
+    }
+    const steps: DetailStepKey[] = [];
+    if (perms['eagle:system:PPOIC:detail:police:view']) steps.push('detail');
+    if (perms['eagle:system:PPOIC:disposal:police:view']) steps.push('dispose');
+    if (perms['eagle:system:PPOIC:report:police:view']) steps.push('report');
+    if (perms['eagle:system:PPOIC:review:police:view']) steps.push('review');
+    return steps;
+  };
+
+  const hasModuleEntryAccess = (env: NetworkEnv = networkEnv) => {
+    return env === 'internet'
+      ? hasPermission('eagle:system:PPOIC:detail:internet:view')
+      : hasPermission('eagle:system:PPOIC:detail:police:view');
+  };
+
+  const getAllowedDetailSteps = (env: NetworkEnv = networkEnv) =>
+    getAllowedDetailStepsFor(currentUser.permissions, env);
+
+  const setNetworkEnv = (env: NetworkEnv) => {
+    if (env === networkEnv) return;
+    setNetworkEnvState(env);
+    setUnreadDialogOpen(false);
+    setDesktopNotice(null);
+    setAlertDetailModalAlert(null);
+    setBindModal({ open: false, mode: 'alertToEvent' });
+    setIntranetSyncDialogOpen(false);
+    setCreateDialog({ open: false, mode: 'create' });
+    setApprovalDialogOpen(false);
+    setCommandDialogOpen(false);
+
+    if (view === 'detail') {
+      const hasEntry =
+        env === 'internet'
+          ? !!currentUser.permissions['eagle:system:PPOIC:detail:internet:view']
+          : !!currentUser.permissions['eagle:system:PPOIC:detail:police:view'];
+      if (!hasEntry) {
+        setView('overview');
+        setActiveEventId('');
+      } else {
+        const allowed = getAllowedDetailStepsFor(currentUser.permissions, env);
+        if (!allowed.includes(detailStep)) {
+          setDetailStep(allowed[0] || 'detail');
+        }
+      }
+    }
+
+    message.info(
+      env === 'internet'
+        ? '已切换至【互联网端】（物理隔离：不接收内网警情，仅支持事件详情与线上布控）'
+        : '已切换至【公安网端（专网）】（支持警情接收、1:1绑定与处置/报告/复盘全操作）'
+    );
+  };
+
+  // 按当前登录用户所属部门进行可见事件过滤（双端沿用同一套规则）
   const visibleEvents = useMemo(() => {
     return events.filter((ev) => ev.visibleDeptCodes.includes(currentUser.deptCode));
   }, [events, currentUser.deptCode]);
@@ -236,18 +339,40 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return events.find((ev) => ev.id === activeEventId) || null;
   }, [events, activeEventId]);
 
-  // 无「内网警情进行线上舆情布控通知权限」的用户，消息列表不展示内网警情提醒
+  const getLinkedAlertByEvent = (event: EventItem): IntranetAlertRecord | null => {
+    if (!event.linkedAlertId) return null;
+    return intranetAlerts.find((a) => a.ZLDBH === event.linkedAlertId) || null;
+  };
+
+  const getLinkedEventByAlert = (alert: IntranetAlertRecord): EventItem | null => {
+    if (!alert.linkedEventId) return null;
+    return events.find((e) => e.id === alert.linkedEventId) || null;
+  };
+
+  // 严格按当前网络端与权限过滤可见消息
   const visibleMessages = useMemo(() => {
     return messages.filter((msg) => {
-      if (msg.type === 'JYTC_INTRANET_ALERT' && !hasPermission('eagle:system:PPOIC:intranetAlertNotify')) {
-        return false;
+      if (networkEnv === 'police') {
+        if (msg.type === 'JYTC_INTRANET_ALERT') {
+          return hasPermission('eagle:system:PPOIC:intranetAlertNotify');
+        }
+        return (
+          msg.type === 'EXECUTE_LOG_TIMEOUT' ||
+          msg.type === 'EXECUTE_LOG' ||
+          msg.type === 'SCHEDULE_NOTICE'
+        );
       }
-      return true;
+      // 互联网端：不展示内网警情提醒与公安网处置超时指令
+      return (
+        msg.type === 'JYTC_REPORT_AUDIT' ||
+        msg.type === 'JYTC_KEY_SOURCE_POST' ||
+        msg.type === 'SCHEDULE_NOTICE'
+      );
     });
-  }, [messages, currentUser.permissions]);
+  }, [messages, networkEnv, currentUser.permissions]);
 
-  const pendingIntranetCount = useMemo(
-    () => intranetAlerts.filter((a) => a.coDisposeStatus === 'PENDING').length,
+  const unlinkedAlertCount = useMemo(
+    () => intranetAlerts.filter((a) => a.linkStatus === 'UNLINKED').length,
     [intranetAlerts]
   );
 
@@ -256,41 +381,89 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [approvals]
   );
 
+  const syncActiveViewForPerms = (
+    nextPerms: Record<PermissionKey, boolean>,
+    targetDeptCode: string
+  ) => {
+    if (view !== 'detail' || !activeEventId) return;
+    const targetEvent = events.find((e) => e.id === activeEventId);
+    if (targetEvent && !targetEvent.visibleDeptCodes.includes(targetDeptCode)) {
+      setView('overview');
+      setActiveEventId('');
+      message.warning(`当前部门无权查看该事件，已返回列表`);
+      return;
+    }
+    const hasEntry =
+      networkEnv === 'internet'
+        ? !!nextPerms['eagle:system:PPOIC:detail:internet:view']
+        : !!nextPerms['eagle:system:PPOIC:detail:police:view'];
+    if (!hasEntry) {
+      setView('overview');
+      setActiveEventId('');
+      return;
+    }
+    const allowed = getAllowedDetailStepsFor(nextPerms, networkEnv);
+    if (!allowed.includes(detailStep)) {
+      setDetailStep(allowed[0] || 'detail');
+    }
+  };
+
   const switchRole = (roleId: string) => {
-    const target = ROLE_PRESETS.find((r) => r.id === roleId);
+    const target = roles.find((r) => r.id === roleId);
     if (!target) return;
+    const nextPerms = { ...target.permissions };
     setCurrentUser({
       id: target.id,
       name: target.name,
       roleName: target.roleName,
       deptCode: target.deptCode,
       deptName: target.deptName,
-      permissions: { ...target.permissions },
+      permissions: nextPerms,
     });
-
-    if (view === 'detail' && activeEventId) {
-      const targetEvent = events.find((e) => e.id === activeEventId);
-      if (targetEvent && !targetEvent.visibleDeptCodes.includes(target.deptCode)) {
-        setView('overview');
-        setActiveEventId('');
-        message.warning(`已切换至「${target.deptName}」视角，当前部门无权查看该事件，已返回列表`);
-        return;
-      }
-    }
+    syncActiveViewForPerms(nextPerms, target.deptCode);
     message.success(`已切换角色：${target.name}（${target.deptName}）`);
   };
 
+  const updateRolePermission = (
+    roleId: string,
+    key: PermissionKey,
+    value: boolean
+  ) => {
+    setRoles((prev) =>
+      prev.map((r) =>
+        r.id === roleId
+          ? { ...r, permissions: { ...r.permissions, [key]: value } }
+          : r
+      )
+    );
+    if (currentUser.id === roleId) {
+      const nextPerms = { ...currentUser.permissions, [key]: value };
+      setCurrentUser((prev) => ({ ...prev, permissions: nextPerms }));
+      syncActiveViewForPerms(nextPerms, currentUser.deptCode);
+    }
+  };
+
+  const batchUpdateRolePermissions = (
+    roleId: string,
+    patch: Partial<Record<PermissionKey, boolean>>
+  ) => {
+    setRoles((prev) =>
+      prev.map((r) =>
+        r.id === roleId
+          ? { ...r, permissions: { ...r.permissions, ...patch } }
+          : r
+      )
+    );
+    if (currentUser.id === roleId) {
+      const nextPerms = { ...currentUser.permissions, ...patch };
+      setCurrentUser((prev) => ({ ...prev, permissions: nextPerms }));
+      syncActiveViewForPerms(nextPerms, currentUser.deptCode);
+    }
+  };
+
   const togglePermission = (key: PermissionKey) => {
-    setCurrentUser((prev) => {
-      const nextVal = !prev.permissions[key];
-      return {
-        ...prev,
-        permissions: {
-          ...prev.permissions,
-          [key]: nextVal,
-        },
-      };
-    });
+    const nextVal = !currentUser.permissions[key];
+    updateRolePermission(currentUser.id, key, nextVal);
   };
 
   const openEventDetail = (
@@ -299,6 +472,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     subTab?: string,
     personId?: string
   ) => {
+    if (!hasModuleEntryAccess(networkEnv)) {
+      message.warning(
+        networkEnv === 'internet'
+          ? '当前角色未开通【警舆同处-事件详情-互联网查看】权限，无法查看详情'
+          : '当前角色未开通【警舆同处-事件详情-公安网查看】权限，无法查看详情'
+      );
+      return;
+    }
     const target = events.find((e) => e.id === eventId);
     if (!target) {
       message.warning('未找到对应事件记录');
@@ -308,16 +489,28 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       message.warning(`当前所在部门（${currentUser.deptName}）未在该事件的可见部门范围内，无法查看`);
       return;
     }
+
+    const allowedSteps = getAllowedDetailSteps(networkEnv);
+    const resolvedStep = allowedSteps.includes(step)
+      ? step
+      : allowedSteps[0] || 'detail';
+
     setActiveEventId(eventId);
-    setDetailStep(step);
-    if (step === 'control' && (subTab === 'network' || subTab === 'scene' || subTab === 'person')) {
+    setDetailStep(resolvedStep);
+    if (
+      resolvedStep === 'control' &&
+      (subTab === 'network' || subTab === 'scene' || subTab === 'person')
+    ) {
       setControlSubTab(subTab);
-    } else if (step === 'control') {
+    } else if (resolvedStep === 'control') {
       setControlSubTab('scene');
     }
-    if (step === 'dispose' && (subTab === 'online' || subTab === 'group')) {
+    if (
+      resolvedStep === 'dispose' &&
+      (subTab === 'online' || subTab === 'group')
+    ) {
       setDisposalSubTab(subTab);
-    } else if (step === 'dispose') {
+    } else if (resolvedStep === 'dispose') {
       setDisposalSubTab('online');
     }
     setHighlightedPersonId(personId || '');
@@ -350,7 +543,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const openCreateEventDialog = (
-    mode: 'create' | 'control' | 'intranet' = 'create',
+    mode: 'create' | 'control' = 'create',
     extra: Partial<CreateDialogContext> = {}
   ) => {
     setCreateDialog({
@@ -364,25 +557,113 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setCreateDialog({ open: false, mode: 'create' });
   };
 
-  // 内网警情直达开启：拥有通知权限或列表权限均可触发，不依赖 canCreateEvent
-  const openIntranetCreateDialog = (alert: IntranetAlertRecord) => {
-    const latest = intranetAlerts.find((a) => a.ZLDBH === alert.ZLDBH) || alert;
-    if (latest.coDisposeStatus === 'OPENED' && latest.eventId) {
-      setIntranetSyncDialogOpen(false);
-      setUnreadDialogOpen(false);
-      openEventDetail(latest.eventId, 'control', 'network');
+  const openBindAlertToEventModal = (alertZldbh: string) => {
+    setBindModal({ open: true, mode: 'alertToEvent', alertId: alertZldbh });
+  };
+
+  const openBindEventToAlertModal = (eventId: string) => {
+    setBindModal({ open: true, mode: 'eventToAlert', eventId });
+  };
+
+  const closeBindModal = () => {
+    setBindModal({ open: false, mode: 'alertToEvent' });
+  };
+
+  const bindAlertToEvent = (alertZldbh: string, eventId: string) => {
+    const targetAlert = intranetAlerts.find((a) => a.ZLDBH === alertZldbh);
+    const targetEvent = events.find((e) => e.id === eventId);
+    if (!targetAlert || !targetEvent) {
+      message.warning('未找到对应的内网警情或互联网事件');
       return;
     }
-    if (
-      !hasPermission('eagle:system:PPOIC:intranetAlertNotify') &&
-      !hasPermission('eagle:system:PPOIC:intranetAlertList')
-    ) {
-      message.error('暂无内网警情协同开启权限');
+    if (targetAlert.linkStatus === 'LINKED' && targetAlert.linkedEventId) {
+      message.warning('该内网警情已绑定其他事件，请先解绑后再重新关联');
       return;
     }
-    setIntranetSyncDialogOpen(false);
-    setUnreadDialogOpen(false);
-    openCreateEventDialog('intranet', { intranetAlert: latest });
+    if (targetEvent.linkedAlertId) {
+      message.warning('该警舆同处事件已绑定内网警情，请先解绑后再重新关联');
+      return;
+    }
+
+    const time = nowTimeStr();
+    setIntranetAlerts((prev) =>
+      prev.map((a) =>
+        a.ZLDBH === alertZldbh
+          ? {
+              ...a,
+              linkStatus: 'LINKED',
+              linkedEventId: eventId,
+              linkedBy: currentUser.name,
+              linkedAt: time,
+            }
+          : a
+      )
+    );
+    setEvents((prev) =>
+      prev.map((ev) =>
+        ev.id === eventId
+          ? {
+              ...ev,
+              linkedAlertId: alertZldbh,
+              linkedBy: currentUser.name,
+              linkedAt: time,
+            }
+          : ev
+      )
+    );
+    setAlertDetailModalAlert((prev) =>
+      prev && prev.ZLDBH === alertZldbh
+        ? {
+            ...prev,
+            linkStatus: 'LINKED',
+            linkedEventId: eventId,
+            linkedBy: currentUser.name,
+            linkedAt: time,
+          }
+        : prev
+    );
+    closeBindModal();
+    message.success(`已完成 1:1 关联绑定：事件「${targetEvent.title}」↔ 工单 …${alertZldbh.slice(-8)}`);
+  };
+
+  const unbindAlertFromEvent = (alertZldbh: string, eventId: string) => {
+    setIntranetAlerts((prev) =>
+      prev.map((a) =>
+        a.ZLDBH === alertZldbh
+          ? {
+              ...a,
+              linkStatus: 'UNLINKED',
+              linkedEventId: undefined,
+              linkedBy: undefined,
+              linkedAt: undefined,
+            }
+          : a
+      )
+    );
+    setEvents((prev) =>
+      prev.map((ev) =>
+        ev.id === eventId
+          ? {
+              ...ev,
+              linkedAlertId: undefined,
+              linkedBy: undefined,
+              linkedAt: undefined,
+            }
+          : ev
+      )
+    );
+    setAlertDetailModalAlert((prev) =>
+      prev && prev.ZLDBH === alertZldbh
+        ? {
+            ...prev,
+            linkStatus: 'UNLINKED',
+            linkedEventId: undefined,
+            linkedBy: undefined,
+            linkedAt: undefined,
+          }
+        : prev
+    );
+    message.success('已解除内网警情与互联网事件的 1:1 关联，可重新选择绑定');
   };
 
   const handleMessageAction = (msg: MessageItem) => {
@@ -390,14 +671,24 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setUnreadDialogOpen(false);
 
     if (msg.type === 'JYTC_INTRANET_ALERT' && msg.intranetAlert) {
-      setView('overview');
-      openIntranetCreateDialog(msg.intranetAlert);
+      const latest =
+        intranetAlerts.find((a) => a.ZLDBH === msg.intranetAlert?.ZLDBH) ||
+        msg.intranetAlert;
+      if (latest.linkStatus === 'LINKED' && latest.linkedEventId) {
+        openEventDetail(latest.linkedEventId, 'detail');
+      } else {
+        setAlertDetailModalAlert(latest);
+      }
       return;
     }
 
     if (msg.type === 'JYTC_KEY_SOURCE_POST') {
       if (!msg.eventId) {
         message.warning('消息缺少事件标识');
+        return;
+      }
+      if (!hasPermission('eagle:system:PPOIC:monitor:internet:view')) {
+        message.warning('当前角色未开启【警舆同处-布控-互联网查看】权限，无法跳转人员管控');
         return;
       }
       const userId = msg.authors?.[0]?.userId;
@@ -411,12 +702,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setApprovalDialogOpen(true);
         return;
       }
-      // 审批通过：启动网上舆情预警布控
+      // 审批通过：在互联网端启动网上舆情预警布控
       openCreateEventDialog('control', { prefillMessage: msg });
       return;
     }
 
     if (msg.type === 'EXECUTE_LOG_TIMEOUT' || msg.type === 'EXECUTE_LOG') {
+      if (!hasPermission('eagle:system:PPOIC:disposal:police:view')) {
+        message.warning('当前角色未开启【警舆同处-处置-公安网查看】权限，无法进入处置台账');
+        return;
+      }
       const targetEventId = msg.eventId || events[0]?.id;
       if (targetEventId) {
         openEventDetail(targetEventId, 'dispose', 'online');
@@ -452,25 +747,33 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         AYMC: '消费维权聚集警情',
         JJYXM: 'Ds王磊',
         CJYXM: '张强（王营派出所）',
-        CJCS: '王营派出所已出动4名警力到场劝导登记诉求，建议网安支队协同对“银泰城健身房跑路”相关直播和短视频启动网上舆情布控。',
+        CJCS: '王营派出所已出动4名警力到场劝导登记诉求，建议网安支队在互联网端手动建单对“银泰城健身房跑路”启动线上舆情布控。',
         GXSJC: Date.now(),
-        coDisposeStatus: 'PENDING',
+        linkStatus: 'UNLINKED',
       };
       setIntranetAlerts((prev) => [newAlert, ...prev]);
 
       newMsg = {
         messageId: id,
         type,
-        title: '内网警情协同布控提醒',
+        title: '专网警情同步通知提醒',
         time,
-        body: `${newAlert.SFDZ}：${newAlert.AYMC}，请网安支队协同开启线上舆情布控。`,
+        body: `${newAlert.SFDZ}：${newAlert.AYMC}，请值班人员切至互联网端手动建单开启舆情布控。`,
         intranetAlert: newAlert,
       };
+
+      if (networkEnv !== 'police') {
+        setMessages((prev) => [newMsg, ...prev]);
+        message.info(
+          '内网警情仅推送至【公安网端】，当前为互联网端已拦截弹窗；请切换顶栏至「公安网端」查看'
+        );
+        return;
+      }
 
       if (!hasPermission('eagle:system:PPOIC:intranetAlertNotify')) {
         setMessages((prev) => [newMsg, ...prev]);
         message.info(
-          '内网警情已入库至同步记录；当前角色未开启「内网警情进行线上舆情布控通知权限」，已静默拦截消息提醒'
+          '内网警情已入库至同步台账；当前角色未开启「内网警情协同提醒通知权限」，已静默拦截消息提醒'
         );
         return;
       }
@@ -519,6 +822,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         eventTitle: newApproval.eventTitle,
         approvalId: newAprId,
       };
+      if (networkEnv !== 'internet') {
+        setMessages((prev) => [newMsg, ...prev]);
+        message.info('该审批消息属于【互联网端】，已入库，请切至互联网端查看处理');
+        return;
+      }
     } else if (type === 'JYTC_KEY_SOURCE_POST') {
       newMsg = {
         messageId: id,
@@ -532,17 +840,27 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         postCount: 3,
         authors: [{ userId: 'dy_992817', userName: '淮安热点追踪', siteName: '抖音', count: 3 }],
       };
+      if (networkEnv !== 'internet') {
+        setMessages((prev) => [newMsg, ...prev]);
+        message.info('重点源新帖提醒属于【互联网端】布控消息，请切至互联网端查看');
+        return;
+      }
     } else if (type === 'EXECUTE_LOG_TIMEOUT') {
       newMsg = {
         messageId: id,
         type,
         title: '清江浦万达广场不实谣言核查指令即将超时',
         time,
-        body: '您的指令还剩5分钟超时，请尽快处理。',
+        body: '您的指令还剩5分钟超时，请尽快在公安网处置台账处理。',
         instructionName: '紧急核查反馈',
-        actualRequirement: '请立即在处置台账补充平台删帖回执截图并确认反馈。',
+        actualRequirement: '请立即在公安网处置台账补充平台删帖回执截图并确认反馈。',
         eventId: 'evt-101',
       };
+      if (networkEnv !== 'police') {
+        setMessages((prev) => [newMsg, ...prev]);
+        message.info('处置指令超时提醒属于【公安网端】，请切至公安网端查看');
+        return;
+      }
     } else {
       newMsg = {
         messageId: id,
@@ -579,7 +897,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const refreshIntranetAlerts = () => {
-    message.success(`已同步内网视图 dsecs.view_jqxx_wazj 最新数据，共 ${intranetAlerts.length} 条记录（${pendingIntranetCount} 条待开启）`);
+    message.success(
+      `已刷新专网警情视图 dsecs.view_jqxx_wazj 最新数据，共 ${intranetAlerts.length} 条记录（${unlinkedAlertCount} 条待绑定关联）`
+    );
   };
 
   const submitCreateEvent: StoreContextValue['submitCreateEvent'] = (payload) => {
@@ -603,8 +923,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       reporter: payload.reporter || currentUser.name,
       address: payload.address || `淮安市${payload.dutyArea}`,
       sourceType: payload.sourceType,
-      intranetAlert: payload.intranetAlert,
-      volume: payload.sourceType === 'INTRANET' ? 12800 : 6400,
+      syncedToPoliceAt: time,
+      volume: 6400,
       spreadRate24: 18.4,
       originalCount: 46,
       commentCount: 312,
@@ -614,21 +934,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       predictionReasoning: '布控专题刚启动，系统已根据设定关键词抓取首轮本地短视频与论坛讨论，热度呈上升趋势。',
       trendSeries: [12, 18, 24, 33, 45, 58],
       status: 'pendingControl',
-      sceneFiles:
-        payload.sourceType === 'INTRANET'
-          ? []
-          : [
-              {
-                id: `f-${newId}-1`,
-                name: '上报现场回传画面.jpg',
-                type: 'image',
-                sizeText: '1.7 MB',
-                sceneTag: '现场核查',
-                toneText: '现场图片',
-                labels: ['初步稳控'],
-                accentColor: '#075eff',
-              },
-            ],
+      sceneFiles: [
+        {
+          id: `f-${newId}-1`,
+          name: '上报现场回传画面.jpg',
+          type: 'image',
+          sizeText: '1.7 MB',
+          sceneTag: '现场核查',
+          toneText: '现场图片',
+          labels: ['初步稳控'],
+          accentColor: '#075eff',
+        },
+      ],
       networkConfig: payload.networkConfig,
       aiJudgement: payload.aiJudgement,
       auditLogs: [],
@@ -673,31 +990,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     setEvents((prev) => [newEvent, ...prev]);
 
-    if (payload.sourceType === 'INTRANET' && payload.intranetAlert) {
-      const targetNo = payload.intranetAlert.ZLDBH;
-      setIntranetAlerts((prev) =>
-        prev.map((item) =>
-          item.ZLDBH === targetNo
-            ? {
-                ...item,
-                coDisposeStatus: 'OPENED',
-                eventId: newId,
-                openedBy: currentUser.name,
-                openedAt: time,
-                openedVisibleDepts: visibleDepts,
-              }
-            : item
-        )
-      );
-      // 同步清除与该指令单关联的未读内网消息
-      setMessages((prev) =>
-        prev.filter((m) => m.intranetAlert?.ZLDBH !== targetNo)
-      );
-    }
-
     const visibleNow = visibleDepts.includes(currentUser.deptCode);
     if (visibleNow) {
-      message.success(`已开启警舆同处事件「${newEvent.title}」`);
+      message.success(
+        `已创建事件「${newEvent.title}」并单向同步至公安网端，请前往公安网关联内网警情`
+      );
     } else {
       message.info(
         `事件已创建并授权给：${visibleDepts.map((c) => DEPT_LABEL_MAP[c] || c).join('、')}（当前部门未在可见范围内，列表已自动隔离隐藏）`
@@ -707,6 +1004,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const updateEventConfig: StoreContextValue['updateEventConfig'] = (eventId, patch) => {
+    const time = nowTimeStr();
     setEvents((prev) =>
       prev.map((ev) => {
         if (ev.id !== eventId) return ev;
@@ -715,10 +1013,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           dutyArea: patch.dutyArea ?? ev.dutyArea,
           visibleDeptCodes: patch.visibleDeptCodes ?? ev.visibleDeptCodes,
           networkConfig: patch.networkConfig ?? ev.networkConfig,
+          syncedToPoliceAt: time,
         };
       })
     );
-    message.success('事件协同部门与布控配置已保存');
+    message.success('事件协同部门与布控配置已保存并单向同步至公安网端');
   };
 
   const auditApproval: StoreContextValue['auditApproval'] = (approvalId, action, extra) => {
@@ -790,6 +1089,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const submitArticlesToDisposal = (eventId: string, articleIds: string[]) => {
     if (!articleIds.length) return;
+    const time = nowTimeStr();
     setEvents((prev) =>
       prev.map((ev) => {
         if (ev.id !== eventId) return ev;
@@ -811,6 +1111,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           }));
         return {
           ...ev,
+          syncedToPoliceAt: time,
           networkArticles: ev.networkArticles.map((a) =>
             articleIds.includes(a.id) ? { ...a, disposed: true } : a
           ),
@@ -818,11 +1119,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         };
       })
     );
-    message.success(`已将 ${articleIds.length} 条全网预警数据提交至「处置 - 网上处置」`);
+    message.success(`已将 ${articleIds.length} 条预警数据单向同步至公安网端【处置 - 网上处置】`);
   };
 
   const submitPersonPostsToDisposal = (eventId: string, userId: string, postIds: string[]) => {
     if (!postIds.length) return;
+    const time = nowTimeStr();
     setEvents((prev) =>
       prev.map((ev) => {
         if (ev.id !== eventId) return ev;
@@ -846,6 +1148,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           }));
         return {
           ...ev,
+          syncedToPoliceAt: time,
           personSources: ev.personSources.map((ps) =>
             ps.userId === userId
               ? {
@@ -860,7 +1163,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         };
       })
     );
-    message.success(`已将 ${postIds.length} 条重点源贴文提交至「处置 - 网上处置」`);
+    message.success(`已将 ${postIds.length} 条重点源贴文单向同步至公安网端【处置 - 网上处置】`);
   };
 
   const addPersonSource = (eventId: string, person: KeyPersonSource) => {
@@ -963,21 +1266,24 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     content: string,
     silentToast?: boolean
   ) => {
+    const time = nowTimeStr();
     const item: StageReportItem = {
       id: `sr-${Date.now()}`,
       title: title || '布控AI分析报告',
       sourceTag: '布控AI报告',
-      createTime: nowTimeStr(),
+      createTime: time,
       author: `${currentUser.name} · AI生成`,
       content,
     };
     setEvents((prev) =>
       prev.map((ev) =>
-        ev.id === eventId ? { ...ev, stageReports: [item, ...ev.stageReports] } : ev
+        ev.id === eventId
+          ? { ...ev, syncedToPoliceAt: time, stageReports: [item, ...ev.stageReports] }
+          : ev
       )
     );
     if (!silentToast) {
-      message.success('已同步至「阶段 4：报告」时间轴');
+      message.success('已单向同步至公安网端【报告】模块时间轴');
     }
   };
 
@@ -1124,11 +1430,19 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   return (
     <StoreContext.Provider
       value={{
+        networkEnv,
+        setNetworkEnv,
+        roles,
         currentUser,
         switchRole,
         togglePermission,
+        updateRolePermission,
+        batchUpdateRolePermissions,
         hasPermission,
+        hasModuleEntryAccess,
+        getAllowedDetailSteps,
         view,
+        setView,
         activeEventId,
         activeEvent,
         detailStep,
@@ -1143,7 +1457,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         events,
         visibleEvents,
         intranetAlerts,
-        pendingIntranetCount,
+        unlinkedAlertCount,
+        getLinkedAlertByEvent,
+        getLinkedEventByAlert,
         approvals,
         pendingApprovalCount,
         commandTemplates,
@@ -1163,7 +1479,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         createDialog,
         openCreateEventDialog,
         closeCreateEventDialog,
-        openIntranetCreateDialog,
+        alertDetailModalAlert,
+        setAlertDetailModalAlert,
+        bindModal,
+        openBindAlertToEventModal,
+        openBindEventToAlertModal,
+        closeBindModal,
+        bindAlertToEvent,
+        unbindAlertFromEvent,
         approvalDialogOpen,
         setApprovalDialogOpen,
         commandDialogOpen,

@@ -1,20 +1,25 @@
 import React from 'react';
-import { Alert, Button, Empty, Modal, Tag } from 'antd';
+import { Alert, App, Button, Empty, Modal, Tag } from 'antd';
 import {
   AlertTriangle,
   BellRing,
   CalendarClock,
   CheckCircle2,
-  FileWarning,
+  Copy,
+  ExternalLink,
+  Link2,
   Radio,
   ShieldAlert,
   Tag as TagIcon,
   X,
 } from 'lucide-react';
+import { formatTimestamp } from '../../mock-data';
 import { useAppStore } from '../../store';
-import { MessageItem } from '../../types';
+import { IntranetAlertRecord, MessageItem } from '../../types';
+import { IntranetAlertCard } from '../overview/IntranetAlertCard';
 
 export const MessageBoxModal: React.FC = () => {
+  const { message } = App.useApp();
   const {
     visibleMessages,
     unreadDialogOpen,
@@ -27,22 +32,36 @@ export const MessageBoxModal: React.FC = () => {
     desktopNotice,
     dismissDesktopNotice,
     intranetAlerts,
+    alertDetailModalAlert,
+    setAlertDetailModalAlert,
+    openBindAlertToEventModal,
+    openEventDetail,
     setDutyScheduleModalOpen,
     dutyScheduleModalOpen,
     workStatsModalOpen,
     setWorkStatsModalOpen,
   } = useAppStore();
 
+  const copyAlertPoints = (alert: IntranetAlertRecord) => {
+    const txt = `【警情摘要】\n案由：${alert.AYMC}\n事发地址：${alert.SFDZ}\n报警时间：${formatTimestamp(
+      alert.SCBJSJ
+    )}\n事件内容：${alert.SJXQ}${alert.CJCS ? `\n处警措施：${alert.CJCS}` : ''}`;
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(txt).catch(() => {});
+    }
+    message.success('已复制警情要点，请切换至互联网端粘贴建单');
+  };
+
   const renderMessageCard = (item: MessageItem, index: number) => {
     const seq = `${index + 1}. `;
 
-    // 1. 内网警情协同提醒（新增）
+    // 1. 专网警情同步通知提醒
     if (item.type === 'JYTC_INTRANET_ALERT') {
       const alertData = item.intranetAlert;
       const latestAlert = alertData
         ? intranetAlerts.find((a) => a.ZLDBH === alertData.ZLDBH) || alertData
         : undefined;
-      const isOpened = latestAlert?.coDisposeStatus === 'OPENED';
+      const isLinked = latestAlert?.linkStatus === 'LINKED';
 
       return (
         <div
@@ -52,8 +71,8 @@ export const MessageBoxModal: React.FC = () => {
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center min-w-0">
               <span className="text-[#075EFF] font-semibold mr-1.5">{seq}</span>
-              <Tag color="blue" className="!mr-2 text-[11px] font-semibold shrink-0">
-                内网派单
+              <Tag color="geekblue" className="!mr-2 text-[11px] font-semibold shrink-0">
+                专网警情通知
               </Tag>
               <span className="font-bold text-[14px] text-[#222] truncate">
                 {item.title}
@@ -81,17 +100,50 @@ export const MessageBoxModal: React.FC = () => {
             </div>
           )}
 
-          <div className="flex items-center justify-between mt-2.5 gap-2">
-            <span className="text-[12px] text-[#075EFF] font-medium">
-              {isOpened ? '该警情已开启警舆同处，点击可直接查看' : '内网指挥中心请求协同开展线上舆情布控'}
-            </span>
-            <Button
-              type="primary"
-              size="small"
-              onClick={() => handleMessageAction(item)}
-            >
-              {isOpened ? '查看关联事件' : '开启警舆同处'}
-            </Button>
+          <div className="mt-2 px-2.5 py-1.5 rounded bg-[#FFFBEB] border border-[#FDE68A] text-[11.5px] text-[#92400E]">
+            {isLinked
+              ? '已完成 1:1 绑定关联，可直达查看互联网回传的布控与处置闭环情况。'
+              : '内网警情无法同步至互联网，请先在互联网端手动建单，事件回传后可在此 1:1 绑定关联。'}
+          </div>
+
+          <div className="flex items-center justify-end mt-2.5 gap-2 flex-wrap">
+            {latestAlert && (
+              <Button
+                size="small"
+                onClick={() => {
+                  markMessageRead(item.messageId);
+                  setUnreadDialogOpen(false);
+                  setAlertDetailModalAlert(latestAlert);
+                }}
+              >
+                查看警情详情
+              </Button>
+            )}
+            {isLinked && latestAlert?.linkedEventId ? (
+              <Button
+                type="primary"
+                size="small"
+                icon={<ExternalLink className="w-3 h-3" />}
+                onClick={() => handleMessageAction(item)}
+              >
+                查看关联事件
+              </Button>
+            ) : (
+              latestAlert && (
+                <Button
+                  type="primary"
+                  size="small"
+                  icon={<Link2 className="w-3 h-3" />}
+                  onClick={() => {
+                    markMessageRead(item.messageId);
+                    setUnreadDialogOpen(false);
+                    openBindAlertToEventModal(latestAlert.ZLDBH);
+                  }}
+                >
+                  绑定事件
+                </Button>
+              )
+            )}
           </div>
         </div>
       );
@@ -464,15 +516,87 @@ export const MessageBoxModal: React.FC = () => {
             <div className="text-[22px] font-bold text-[#009966] mt-1">94.4%</div>
           </div>
           <div className="p-3.5 rounded-lg bg-[#FFF7E6] border border-[#FFD8BF]">
-            <div className="text-[12px] text-[#666]">待处理内网协同</div>
+            <div className="text-[12px] text-[#666]">待关联内网警情</div>
             <div className="text-[22px] font-bold text-[#FA6A00] mt-1">
               <span className="inline-flex items-center gap-1">
                 <ShieldAlert className="w-4 h-4" />
-                {intranetAlerts.filter((a) => a.coDisposeStatus === 'PENDING').length} 起
+                {intranetAlerts.filter((a) => a.linkStatus === 'UNLINKED').length} 起
               </span>
             </div>
           </div>
         </div>
+      </Modal>
+
+      {/* 专网警情详情弹窗（支持跨网手动建单复制要点与 1:1 绑定） */}
+      <Modal
+        open={!!alertDetailModalAlert}
+        onCancel={() => setAlertDetailModalAlert(null)}
+        width={820}
+        style={{ top: 44 }}
+        title={
+          <div className="flex items-center gap-2">
+            <ShieldAlert className="w-4 h-4 text-[#075EFF]" />
+            <span>专网警情详情（公安网端）</span>
+            <Tag color="geekblue" className="!m-0 text-[11px]">
+              数据物理隔离，不可自动同步至互联网
+            </Tag>
+          </div>
+        }
+        footer={
+          alertDetailModalAlert
+            ? [
+                <Button key="close" onClick={() => setAlertDetailModalAlert(null)}>
+                  关闭
+                </Button>,
+                <Button
+                  key="copy"
+                  icon={<Copy className="w-3.5 h-3.5" />}
+                  onClick={() => copyAlertPoints(alertDetailModalAlert)}
+                >
+                  复制警情要点
+                </Button>,
+                alertDetailModalAlert.linkStatus === 'LINKED' &&
+                alertDetailModalAlert.linkedEventId ? (
+                  <Button
+                    key="view"
+                    type="primary"
+                    icon={<ExternalLink className="w-3.5 h-3.5" />}
+                    onClick={() => {
+                      const eid = alertDetailModalAlert.linkedEventId!;
+                      setAlertDetailModalAlert(null);
+                      openEventDetail(eid, 'detail');
+                    }}
+                  >
+                    查看关联事件
+                  </Button>
+                ) : (
+                  <Button
+                    key="bind"
+                    type="primary"
+                    icon={<Link2 className="w-3.5 h-3.5" />}
+                    onClick={() => {
+                      const zldbh = alertDetailModalAlert.ZLDBH;
+                      setAlertDetailModalAlert(null);
+                      openBindAlertToEventModal(zldbh);
+                    }}
+                  >
+                    绑定已回传事件
+                  </Button>
+                ),
+              ]
+            : null
+        }
+      >
+        {alertDetailModalAlert && (
+          <div className="space-y-3 pt-1">
+            <Alert
+              type="info"
+              showIcon
+              message="跨网协同指引：先点击「复制警情要点」并切换至互联网端手动新建事件与可见范围；互联网事件回传至公安网后，再点击「绑定已回传事件」完成 1:1 闭环关联。"
+            />
+            <IntranetAlertCard alert={alertDetailModalAlert} />
+          </div>
+        )}
       </Modal>
     </>
   );

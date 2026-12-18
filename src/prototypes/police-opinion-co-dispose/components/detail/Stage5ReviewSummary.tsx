@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { App, Button, Input, InputNumber } from 'antd';
-import { Award, Download, Edit3, Save, X } from 'lucide-react';
+import { App, Button, Input, InputNumber, Tag } from 'antd';
+import { Award, Download, Edit3, Save, Shield, X } from 'lucide-react';
 import { useAppStore } from '../../store';
 import { ReviewSummaryData } from '../../types';
 
@@ -58,9 +58,16 @@ export const Stage5ReviewSummary: React.FC = () => {
       {/* 头部操作卡 */}
       <section className="bg-white rounded-lg border border-[#EAECEF] p-5 space-y-4">
         <div className="flex items-center justify-between pb-3 border-b border-[#F0F0F0]">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <Award className="w-4 h-4 text-[#075EFF]" />
             <span className="text-[15px] font-bold text-[#222]">复盘评估与总结</span>
+            <Tag
+              color="geekblue"
+              className="!m-0 text-[11px] !inline-flex !items-center gap-1 whitespace-nowrap"
+            >
+              <Shield className="w-3 h-3 shrink-0" />
+              <span>公安网端 · 复盘档案与评估操作</span>
+            </Tag>
             <span className="text-[12px] text-[#666]">
               最近更新：{activeEvent.reviewSummary.updateTime}
             </span>

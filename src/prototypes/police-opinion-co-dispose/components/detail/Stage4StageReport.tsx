@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { App, Button, Empty, Input, Modal, Tag, Timeline } from 'antd';
-import { Copy, Download, Edit3, FileText, Plus } from 'lucide-react';
+import { Copy, Download, Edit3, FileText, Plus, Shield } from 'lucide-react';
 import { useAppStore } from '../../store';
 import { StageReportItem } from '../../types';
 
@@ -100,11 +100,18 @@ export const Stage4StageReport: React.FC = () => {
   return (
     <div className="bg-white rounded-lg border border-[#EAECEF] p-5 space-y-4">
       <div className="flex items-center justify-between pb-3 border-b border-[#F0F0F0]">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <FileText className="w-4 h-4 text-[#075EFF]" />
           <span className="text-[15px] font-bold text-[#222]">阶段性报告记录流</span>
+          <Tag
+            color="geekblue"
+            className="!m-0 text-[11px] !inline-flex !items-center gap-1 whitespace-nowrap"
+          >
+            <Shield className="w-3 h-3 shrink-0" />
+            <span>公安网端 · 已同步互联网回传报告</span>
+          </Tag>
           <span className="text-[12px] text-[#666]">
-            支持接收「布控 - AI 报告」一键同步及在线编辑导出
+            支持接收互联网端「布控 - AI 报告」单向回传及在线编辑导出
           </span>
         </div>
         <Button

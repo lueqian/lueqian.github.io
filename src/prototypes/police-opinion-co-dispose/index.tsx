@@ -15,7 +15,9 @@ import { IntranetSyncDialog } from './components/overview/IntranetSyncDialog';
 import { CreateEventDialog } from './components/overview/CreateEventDialog';
 import { ApprovalCenterDialog } from './components/overview/ApprovalCenterDialog';
 import { CommandTemplateDialog } from './components/overview/CommandTemplateDialog';
+import { BindAlertEventDialog } from './components/overview/BindAlertEventDialog';
 import { EventDetailPage } from './components/detail/EventDetailPage';
+import { RolePermissionPage } from './components/RolePermissionPage';
 
 dayjs.locale('zh-cn');
 
@@ -26,14 +28,17 @@ const PrototypeShell: React.FC = () => {
     <div className="jytc-root flex flex-col min-h-screen">
       <TopHeader />
       <main className="flex-1 min-w-0">
-        {view === 'overview' ? <OverviewPage /> : <EventDetailPage />}
+        {view === 'overview' && <OverviewPage />}
+        {view === 'detail' && <EventDetailPage />}
+        {view === 'rolePermissions' && <RolePermissionPage />}
       </main>
 
       {/* 模块一：通知中心与连接提示 */}
       <MessageBoxModal />
 
-      {/* 模块二：四大业务弹窗 */}
+      {/* 模块二：业务弹窗 */}
       <IntranetSyncDialog />
+      <BindAlertEventDialog />
       <CreateEventDialog />
       <ApprovalCenterDialog />
       <CommandTemplateDialog />

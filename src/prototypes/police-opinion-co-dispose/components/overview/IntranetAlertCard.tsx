@@ -11,7 +11,7 @@ import {
   ShieldCheck,
   User,
 } from 'lucide-react';
-import { DEPT_LABEL_MAP, formatTimestamp, XZQH_MAP } from '../../mock-data';
+import { formatTimestamp, XZQH_MAP } from '../../mock-data';
 import { IntranetAlertRecord } from '../../types';
 
 interface IntranetAlertCardProps {
@@ -19,6 +19,7 @@ interface IntranetAlertCardProps {
   compact?: boolean;
   collapsible?: boolean;
   actionNode?: React.ReactNode;
+  linkedEventTitle?: string;
 }
 
 export const IntranetAlertCard: React.FC<IntranetAlertCardProps> = ({
@@ -26,6 +27,7 @@ export const IntranetAlertCard: React.FC<IntranetAlertCardProps> = ({
   compact = false,
   collapsible = false,
   actionNode,
+  linkedEventTitle,
 }) => {
   const { message } = App.useApp();
   const [bodyCollapsed, setBodyCollapsed] = useState(false);
@@ -33,7 +35,7 @@ export const IntranetAlertCard: React.FC<IntranetAlertCardProps> = ({
   const [showFullPhone, setShowFullPhone] = useState(false);
 
   const cityRegion = XZQH_MAP[alert.XZQH] || `区划 ${alert.XZQH}`;
-  const isOpened = alert.coDisposeStatus === 'OPENED';
+  const isLinked = alert.linkStatus === 'LINKED';
 
   const maskedPhone =
     alert.LXDH && alert.LXDH.length >= 8
@@ -50,7 +52,7 @@ export const IntranetAlertCard: React.FC<IntranetAlertCardProps> = ({
   return (
     <div
       className={`rounded-lg border transition-all ${
-        isOpened
+        isLinked
           ? 'bg-white border-[#E5E7EB]'
           : 'bg-white border-[#D6E4FF] shadow-[0_2px_8px_rgba(7,94,255,0.05)]'
       }`}
@@ -59,10 +61,10 @@ export const IntranetAlertCard: React.FC<IntranetAlertCardProps> = ({
       <div className="px-3.5 py-2 border-b border-[#F0F2F5] bg-[#F8FAFF] rounded-t-lg flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2 flex-wrap min-w-0">
           <Tag
-            color={isOpened ? 'success' : 'processing'}
+            color={isLinked ? 'success' : 'warning'}
             className="!m-0 font-semibold"
           >
-            {isOpened ? '已开启' : '待开启'}
+            {isLinked ? '已关联布控' : '待绑定'}
           </Tag>
           <span className="inline-flex items-center px-2 py-0.5 rounded text-[12px] font-medium bg-[#EFF6FF] text-[#075EFF] border border-[#BFDBFE]">
             {alert.AYMC}
@@ -177,21 +179,16 @@ export const IntranetAlertCard: React.FC<IntranetAlertCardProps> = ({
             </div>
           </div>
 
-          {/* 已开启信息补充条 */}
-          {isOpened && (
+          {/* 已关联信息补充条 */}
+          {isLinked && (
             <div className="flex items-center justify-between gap-2 flex-wrap px-3 py-1.5 rounded bg-[#F0FDF4] border border-[#BBF7D0] text-[12px]">
               <div className="text-[#166534]">
-                由 <span className="font-semibold">{alert.openedBy}</span> 于{' '}
-                {alert.openedAt} 开启
+                由 <span className="font-semibold">{alert.linkedBy || '--'}</span> 于{' '}
+                {alert.linkedAt || '--'} 完成 1:1 绑定
               </div>
-              {alert.openedVisibleDepts && alert.openedVisibleDepts.length > 0 && (
-                <div className="flex items-center gap-1 flex-wrap">
-                  <span className="text-[#166534]">可见部门：</span>
-                  {alert.openedVisibleDepts.map((code) => (
-                    <Tag key={code} color="green" className="!m-0 text-[11px]">
-                      {DEPT_LABEL_MAP[code] || code}
-                    </Tag>
-                  ))}
+              {linkedEventTitle && (
+                <div className="text-[#166534] font-medium truncate max-w-[420px]">
+                  关联事件：{linkedEventTitle}
                 </div>
               )}
             </div>

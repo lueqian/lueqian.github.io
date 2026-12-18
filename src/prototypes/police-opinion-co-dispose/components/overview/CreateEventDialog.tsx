@@ -19,13 +19,10 @@ import {
   ChevronRight,
   Clock,
   Info,
-  ShieldAlert,
-  Sparkles,
   Users,
   Wand2,
 } from 'lucide-react';
 import {
-  buildAiDesignFromIntranetAlert,
   DISTRICT_OPTIONS,
   OPINION_TYPE_TREE,
   RISK_LEVEL_OPTIONS,
@@ -35,7 +32,6 @@ import { useAppStore } from '../../store';
 import { AiJudgement, RiskLevel, SimilarCase } from '../../types';
 import { SceneThumbnailCell } from '../SceneMediaPreview';
 import { DepartmentMultiSelect } from './DepartmentMultiSelect';
-import { IntranetAlertCard } from './IntranetAlertCard';
 
 const DEFAULT_SIMILAR_CASES: SimilarCase[] = [
   {
@@ -62,6 +58,7 @@ export const CreateEventDialog: React.FC = () => {
   const { message } = App.useApp();
   const {
     currentUser,
+    hasPermission,
     createDialog,
     closeCreateEventDialog,
     submitCreateEvent,
@@ -71,50 +68,19 @@ export const CreateEventDialog: React.FC = () => {
   const [form] = Form.useForm();
   const [rightTab, setRightTab] = useState<'analysis' | 'cases'>('analysis');
   const [aiKeywordLoading, setAiKeywordLoading] = useState(false);
-  const [aiSourceFields, setAiSourceFields] = useState<string[]>([]);
   const [aiJudgement, setAiJudgement] = useState<AiJudgement>({
     riskLevelSuggestion: '橙色',
-    summary: '填写事件概述或导入内网警情后，AI 将自动生成风险评估与处置建议。',
+    summary: '填写事件标题与概述后，AI 将自动生成风险评估与处置建议。',
     keyObservations: ['核实事发地现场秩序情况。', '持续排查抖音、微博同城转发情况。'],
   });
-  const [similarCases, setSimilarCases] = useState<SimilarCase[]>(DEFAULT_SIMILAR_CASES);
+  const [similarCases] = useState<SimilarCase[]>(DEFAULT_SIMILAR_CASES);
   const [expandedCaseId, setExpandedCaseId] = useState<string>('def-sim-1');
 
-  const isIntranetMode = createDialog.mode === 'intranet' && !!createDialog.intranetAlert;
   const isControlMode = createDialog.mode === 'control';
 
   useEffect(() => {
     if (!createDialog.open) return;
     setRightTab('analysis');
-
-    if (isIntranetMode && createDialog.intranetAlert) {
-      const alert = createDialog.intranetAlert;
-      const designed = buildAiDesignFromIntranetAlert(alert);
-
-      form.setFieldsValue({
-        eventTitle: designed.suggestedTitle,
-        eventSummary: designed.suggestedSummary,
-        eventType: designed.suggestedOpinionType,
-        dutyArea: designed.matchedDistrict,
-        visibleDeptCodes: designed.defaultVisibleDepts,
-        riskLevel: designed.suggestedRiskLevel,
-        occurredTime: dayjs(alert.SCBJSJ),
-        reporter: `${alert.JJYXM}（内网派单）`,
-        address: alert.SFDZ,
-        keywords: designed.networkConfig.keywords,
-        priorityPlaces: designed.networkConfig.priorityPlaces,
-        excludeWords: designed.networkConfig.excludeWords,
-        siteTypes: designed.networkConfig.siteTypes,
-        matchMode: designed.networkConfig.matchMode,
-        sentiment: designed.networkConfig.sentiment,
-        itemType: designed.networkConfig.itemType,
-      });
-      setAiSourceFields(designed.networkConfig.aiSourceFields || []);
-      setAiJudgement(designed.aiJudgement);
-      setSimilarCases(designed.similarCases);
-      setExpandedCaseId(designed.similarCases[0]?.id || '');
-      return;
-    }
 
     if (isControlMode) {
       const title =
@@ -139,23 +105,24 @@ export const CreateEventDialog: React.FC = () => {
         sentiment: ['负面', '中性'],
         itemType: ['原帖', '转发', '评论'],
       });
-      setAiSourceFields([]);
       setAiJudgement({
         riskLevelSuggestion: '橙色',
         sceneDescription: '手机 App 回传现场画面显示医院门前车辆排队较长，现场秩序经交警疏导正在恢复。',
         summary: '就医高峰停车矛盾易触发群众共鸣吐槽，建议立即上线区域关键词监测防止二次发酵。',
         keyObservations: ['重点排查医院定位同城短视频。', '及时对接院方与交警公布便民泊车引导方案。'],
       });
-      setSimilarCases(DEFAULT_SIMILAR_CASES);
       return;
     }
 
-    // create 模式默认值
+    // create 模式默认值（含接专网通知后切至互联网端手动建单）
     form.setFieldsValue({
       eventTitle: '',
       eventSummary: '',
       eventType: undefined,
-      dutyArea: currentUser.deptCode !== 'wazd' && currentUser.deptCode !== 'zhzx' ? currentUser.deptCode : '清江浦区',
+      dutyArea:
+        currentUser.deptCode !== 'wazd' && currentUser.deptCode !== 'zhzx'
+          ? currentUser.deptCode
+          : '清江浦区',
       visibleDeptCodes: Array.from(new Set(['wazd', currentUser.deptCode])),
       riskLevel: '橙色',
       occurredTime: dayjs(),
@@ -169,38 +136,25 @@ export const CreateEventDialog: React.FC = () => {
       sentiment: ['负面', '中性'],
       itemType: ['原帖', '转发', '评论'],
     });
-    setAiSourceFields([]);
     setAiJudgement({
       riskLevelSuggestion: '橙色',
       summary: '填写事件标题与概述后，点击「AI 推荐关键词」或提交后即可生成完整 AI 研判结果。',
-      keyObservations: ['建议同步勾选市局指挥中心及属地分局以保障多部门协同处置。'],
+      keyObservations: ['建议同步勾选市局指挥中心及属地分局以保障双端多部门协同处置。'],
     });
-    setSimilarCases(DEFAULT_SIMILAR_CASES);
-  }, [createDialog.open, createDialog.mode, createDialog.intranetAlert]);
+  }, [createDialog.open, createDialog.mode]);
 
   const handleRegenerateKeywords = () => {
     setAiKeywordLoading(true);
     window.setTimeout(() => {
-      if (isIntranetMode && createDialog.intranetAlert) {
-        const designed = buildAiDesignFromIntranetAlert(createDialog.intranetAlert);
-        form.setFieldsValue({
-          keywords: designed.networkConfig.keywords,
-          priorityPlaces: designed.networkConfig.priorityPlaces,
-          excludeWords: designed.networkConfig.excludeWords,
-        });
-        setAiSourceFields(designed.networkConfig.aiSourceFields || []);
-        message.success('已结合内网警情全要素重新生成 AI 布控关键词');
-      } else {
-        const title = form.getFieldValue('eventTitle') || '突发事件';
-        const area = form.getFieldValue('dutyArea') || '淮安';
-        const shortWord = title.replace(/淮安市|事件|网上传播/g, '').slice(0, 6) || '现场';
-        form.setFieldsValue({
-          keywords: `(${area}|${shortWord}) AND (聚集|维权|冲突|视频|真相)`,
-          priorityPlaces: `江苏省/淮安市/${area}`,
-          excludeWords: '广告、推广、招商、商业活动',
-        });
-        message.success('AI 已根据事件标题与概述生成推荐关键词');
-      }
+      const title = form.getFieldValue('eventTitle') || '突发事件';
+      const area = form.getFieldValue('dutyArea') || '淮安';
+      const shortWord = title.replace(/淮安市|事件|网上传播/g, '').slice(0, 6) || '现场';
+      form.setFieldsValue({
+        keywords: `(${area}|${shortWord}) AND (聚集|维权|冲突|视频|真相)`,
+        priorityPlaces: `江苏省/淮安市/${area}`,
+        excludeWords: '广告、推广、招商、商业活动',
+      });
+      message.success('AI 已根据事件标题与概述生成推荐关键词');
       setAiKeywordLoading(false);
     }, 450);
   };
@@ -228,33 +182,27 @@ export const CreateEventDialog: React.FC = () => {
           matchMode: vals.matchMode || [],
           sentiment: vals.sentiment || [],
           itemType: vals.itemType || [],
-          aiSourceFields,
         },
         aiJudgement,
-        sourceType: isIntranetMode ? 'INTRANET' : isControlMode ? 'APP' : 'MANUAL',
-        intranetAlert: createDialog.intranetAlert,
+        sourceType: isControlMode ? 'APP' : 'MANUAL',
       });
 
       closeCreateEventDialog();
       if (created.visibleDeptCodes.includes(currentUser.deptCode)) {
-        openEventDetail(created.id, 'control', 'network');
+        if (hasPermission('eagle:system:PPOIC:monitor:internet:view')) {
+          openEventDetail(created.id, 'control', 'network');
+        } else {
+          openEventDetail(created.id, 'detail');
+        }
       }
     } catch {
       // 校验提示由 Form 自动展示
     }
   };
 
-  const modeTitle = isIntranetMode
-    ? '开启警舆同处'
-    : isControlMode
-    ? '启动网上舆情布控'
-    : '新建警情事件';
+  const modeTitle = isControlMode ? '启动网上舆情布控' : '新建警舆同处事件（互联网端）';
 
-  const confirmBtnText = isIntranetMode
-    ? '确认开启同处并启动布控'
-    : isControlMode
-    ? '确认启动布控'
-    : '确认创建并启动布控';
+  const confirmBtnText = isControlMode ? '确认启动布控' : '确认创建并同步公安网';
 
   return (
     <Modal
@@ -268,20 +216,17 @@ export const CreateEventDialog: React.FC = () => {
         <div className="flex items-center gap-2.5">
           <div
             className={`w-7 h-7 rounded-full flex items-center justify-center ${
-              isIntranetMode
-                ? 'bg-[#075EFF]/10 text-[#075EFF]'
-                : isControlMode
+              isControlMode
                 ? 'bg-[#075EFF]/10 text-[#075EFF]'
                 : 'bg-[#ED1C24]/10 text-[#ED1C24]'
             }`}
           >
-            {isIntranetMode ? (
-              <ShieldAlert className="w-4 h-4" />
-            ) : (
-              <Bell className="w-4 h-4" />
-            )}
+            <Bell className="w-4 h-4" />
           </div>
           <span className="text-[16px] font-semibold text-[#222]">{modeTitle}</span>
+          <Tag color="blue" className="!m-0 text-[11px]">
+            创建后单向同步至公安网端
+          </Tag>
         </div>
       }
     >
@@ -289,15 +234,6 @@ export const CreateEventDialog: React.FC = () => {
         {/* 左侧表单区域 */}
         <div className="flex-1 min-w-0 flex flex-col">
           <div className="flex-1 overflow-y-auto p-5 space-y-4 jytc-scroll">
-            {/* 内网警情原始结构化卡片（单层直展，无外层Collapse嵌套） */}
-            {isIntranetMode && createDialog.intranetAlert && (
-              <IntranetAlertCard
-                alert={createDialog.intranetAlert}
-                compact
-                collapsible
-              />
-            )}
-
             {/* 手机App上报附件 */}
             {isControlMode && (
               <div className="p-3 rounded-lg bg-[#F5F8FF] border border-[#D8E2FF]">
@@ -390,14 +326,14 @@ export const CreateEventDialog: React.FC = () => {
                 </Form.Item>
               </div>
 
-              {/* 方案A核心改造：可见/协同部门多选 */}
+              {/* 可见/协同部门多选 */}
               <Form.Item
                 label={
                   <div className="flex items-center gap-2">
-                    <span>可见 / 协同部门（多选）</span>
+                    <span>互联网可见 / 协同部门（多选）</span>
                     <span className="text-[11px] font-normal text-[#075EFF] inline-flex items-center gap-1">
                       <Users className="w-3 h-3" />
-                      仅所选部门人员可在事件列表中查看与处置本事件
+                      设置后单向同步并沿用至公安网端，仅所选部门可见
                     </span>
                   </div>
                 }
@@ -416,11 +352,11 @@ export const CreateEventDialog: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-x-4">
                 <Form.Item
-                  label="上报人 / 派单源"
+                  label="上报人 / 建单人"
                   name="reporter"
-                  rules={[{ required: true, message: '请输入上报人' }]}
+                  rules={[{ required: true, message: '请输入建单人' }]}
                 >
-                  <Input placeholder="请输入上报人姓名" />
+                  <Input placeholder="请输入建单人姓名" />
                 </Form.Item>
                 <Form.Item label="事发地址" name="address">
                   <Input placeholder="请输入具体事发地点" />
@@ -441,22 +377,9 @@ export const CreateEventDialog: React.FC = () => {
                   icon={<Wand2 className="w-3.5 h-3.5" />}
                   onClick={handleRegenerateKeywords}
                 >
-                  {isIntranetMode ? 'AI 基于警情重新设计' : 'AI 推荐关键词'}
+                  AI 推荐关键词
                 </Button>
               </div>
-
-              {/* AI 提取参考范围说明条 */}
-              {aiSourceFields.length > 0 && (
-                <div className="mb-3 px-3 py-2 rounded-md bg-[#F0F7FF] border border-[#C7E0FF] text-[12px] text-[#1E40AF] flex items-center gap-2 flex-wrap">
-                  <Sparkles className="w-3.5 h-3.5 text-[#075EFF] shrink-0" />
-                  <span className="font-medium">AI 自动关键词设计参考范围：</span>
-                  {aiSourceFields.map((f) => (
-                    <Tag key={f} color="blue" className="!m-0 text-[11px]">
-                      {f}
-                    </Tag>
-                  ))}
-                </div>
-              )}
 
               <Form.Item
                 label="布控关键词配置（支持与/或/括号逻辑）"
@@ -511,7 +434,7 @@ export const CreateEventDialog: React.FC = () => {
 
               <div className="px-3 py-2 rounded bg-[#F9FAFB] border border-[#EEEEEE] text-[12px] text-[#666] flex items-center gap-1.5">
                 <Info className="w-3.5 h-3.5 text-[#075EFF] shrink-0" />
-                <span>创建后将自动进入「布控」步骤，可立即开展互联网巡查和舆情监测。</span>
+                <span>创建后将单向同步至公安网端，可在互联网端开展舆情布控；在公安网端可关联内网警情并执行处置、报告与复盘。</span>
               </div>
             </Form>
           </div>

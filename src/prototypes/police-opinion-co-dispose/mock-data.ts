@@ -6,45 +6,113 @@ import {
   IntranetAlertRecord,
   MessageItem,
   MessageType,
-  NetworkControlConfig,
   PermissionKey,
   RiskLevel,
   RolePreset,
-  SimilarCase,
 } from './types';
 
 export const PERMISSION_META: {
   key: PermissionKey;
   label: string;
+  moduleName: string;
+  group: 'endSide' | 'operation';
+  network: 'internet' | 'police' | 'both';
   desc: string;
   isNew?: boolean;
 }[] = [
   {
-    key: 'eagle:system:PPOIC:intranetAlertNotify',
-    label: '内网警情进行线上舆情布控通知权限',
-    desc: '允许接收内网指挥中心同步警情的实时消息提醒，并从通知直达开启事件',
+    key: 'eagle:system:PPOIC:detail:internet:view',
+    label: '警舆同处-事件详情-互联网查看',
+    moduleName: '事件详情',
+    group: 'endSide',
+    network: 'internet',
+    desc: '开启后，用户可在互联网端获取「警舆同处」模块入口，查看事件列表与「事件详情」页签（含关联监测事件列表与详情）。',
     isNew: true,
+  },
+  {
+    key: 'eagle:system:PPOIC:detail:police:view',
+    label: '警舆同处-事件详情-公安网查看',
+    moduleName: '事件详情',
+    group: 'endSide',
+    network: 'police',
+    desc: '开启后，用户可在公安网端获取「警舆同处」模块入口，查看本地推送警情的同步状态及互联网回传的关联事件概要信息，并可执行 1:1 绑定与解绑操作。',
+    isNew: true,
+  },
+  {
+    key: 'eagle:system:PPOIC:monitor:internet:view',
+    label: '警舆同处-布控-互联网查看',
+    moduleName: '布控',
+    group: 'endSide',
+    network: 'internet',
+    desc: '开启后，允许互联网端网安用户在「警舆同处」模块中进入【布控】页签并执行线上舆情布控、现场防控与人员管控操作。',
+    isNew: true,
+  },
+  {
+    key: 'eagle:system:PPOIC:disposal:police:view',
+    label: '警舆同处-处置-公安网查看',
+    moduleName: '处置',
+    group: 'endSide',
+    network: 'police',
+    desc: '开启后，公安网端前端界面展示【处置】页签，包含查看互联网端单向同步回传的处置进展以及新建链接、下发指令、两群处置等全部功能操作权限。',
+    isNew: true,
+  },
+  {
+    key: 'eagle:system:PPOIC:report:police:view',
+    label: '警舆同处-报告-公安网查看',
+    moduleName: '报告',
+    group: 'endSide',
+    network: 'police',
+    desc: '开启后，公安网端前端界面展示【报告】页签，包含在线预览、下载导出以及新建、编辑互联网端单向同步回传舆情分析报告的全部功能操作权限。',
+    isNew: true,
+  },
+  {
+    key: 'eagle:system:PPOIC:review:police:view',
+    label: '警舆同处-复盘-公安网查看',
+    moduleName: '复盘',
+    group: 'endSide',
+    network: 'police',
+    desc: '开启后，公安网端前端界面展示【复盘】页签，包含查看事件复盘总结档案、调整维度评分、在线编辑及导出复盘报告的全部功能操作权限。',
+    isNew: true,
+  },
+  {
+    key: 'eagle:system:PPOIC:intranetAlertNotify',
+    label: '内网警情协同提醒通知权限',
+    moduleName: '消息通知',
+    group: 'operation',
+    network: 'police',
+    desc: '允许在公安网端接收指挥中心警情实时通知弹窗，并从消息直达查看警情或绑定互联网事件。',
   },
   {
     key: 'eagle:system:PPOIC:intranetAlertList',
-    label: '内网警情列表权限',
-    desc: '允许在总览右上角查看「警情同步」入口，查看近7天内网警情及开启状态并补开事件',
-    isNew: true,
-  },
-  {
-    key: 'eagle:system:PPOIC:canApprove',
-    label: '警舆同处审批权限',
-    desc: '显示「审批中心」入口并允许执行通过/驳回审批操作',
+    label: '内网警情同步台账权限',
+    moduleName: '警情同步',
+    group: 'operation',
+    network: 'police',
+    desc: '允许在公安网端总览右上角查看「警情同步」入口，查看近7天内网警情台账并执行 1:1 绑定与解绑。',
   },
   {
     key: 'eagle:system:PPOIC:canCreateEvent',
-    label: '手工新建警舆事件权限',
-    desc: '显示「新建事件」红色按钮（不影响通过内网警情协同开启事件）',
+    label: '互联网手动新建事件权限',
+    moduleName: '新建事件',
+    group: 'operation',
+    network: 'internet',
+    desc: '允许在互联网端显示「新建事件」按钮并手动创建警舆同处事件与可见范围。',
+  },
+  {
+    key: 'eagle:system:PPOIC:canApprove',
+    label: '警舆同处审批中心权限',
+    moduleName: '审批中心',
+    group: 'operation',
+    network: 'internet',
+    desc: '允许在互联网端显示「审批中心」入口并执行通过/驳回审批操作。',
   },
   {
     key: 'eagle:system:PPOIC:canExport',
     label: '事件列表导出权限',
-    desc: '显示「导出 Excel」按钮并允许导出列表台账',
+    moduleName: '列表导出',
+    group: 'operation',
+    network: 'both',
+    desc: '允许在双端事件列表展示「导出 Excel」按钮并导出可见事件台账。',
   },
 ];
 
@@ -153,10 +221,37 @@ export const ROLE_PRESETS: RolePreset[] = [
     roleName: '网安支队 · 值班民警',
     deptCode: 'wazd',
     deptName: '网安支队',
-    description: '拥有内网警情通知与列表全量权限，可接收派单提醒并协同多部门开启布控。',
+    description: '拥有双端全量权限，可完整演示「公安网接警通知 → 互联网建单布控 → 公安网关联闭环与处置复盘」。',
     permissions: {
+      'eagle:system:PPOIC:detail:internet:view': true,
+      'eagle:system:PPOIC:detail:police:view': true,
+      'eagle:system:PPOIC:monitor:internet:view': true,
+      'eagle:system:PPOIC:disposal:police:view': true,
+      'eagle:system:PPOIC:report:police:view': true,
+      'eagle:system:PPOIC:review:police:view': true,
       'eagle:system:PPOIC:intranetAlertNotify': true,
       'eagle:system:PPOIC:intranetAlertList': true,
+      'eagle:system:PPOIC:canApprove': true,
+      'eagle:system:PPOIC:canCreateEvent': true,
+      'eagle:system:PPOIC:canExport': true,
+    },
+  },
+  {
+    id: 'role-internet-ops',
+    name: '林嘉豪（布控专员）',
+    roleName: '互联网端 · 舆情布控专员',
+    deptCode: 'wazd',
+    deptName: '网安支队',
+    description: '纯互联网端席位：仅开通互联网事件详情与布控权限，公安网端所有模块入口均不可见。',
+    permissions: {
+      'eagle:system:PPOIC:detail:internet:view': true,
+      'eagle:system:PPOIC:detail:police:view': false,
+      'eagle:system:PPOIC:monitor:internet:view': true,
+      'eagle:system:PPOIC:disposal:police:view': false,
+      'eagle:system:PPOIC:report:police:view': false,
+      'eagle:system:PPOIC:review:police:view': false,
+      'eagle:system:PPOIC:intranetAlertNotify': false,
+      'eagle:system:PPOIC:intranetAlertList': false,
       'eagle:system:PPOIC:canApprove': true,
       'eagle:system:PPOIC:canCreateEvent': true,
       'eagle:system:PPOIC:canExport': true,
@@ -168,11 +263,17 @@ export const ROLE_PRESETS: RolePreset[] = [
     roleName: '市局指挥中心 · 指挥长',
     deptCode: 'zhzx',
     deptName: '市局指挥中心',
-    description: '关闭实时通知打扰，保留内网警情列表查漏与审批权限，可查看所有含指挥中心的协办事件。',
+    description: '纯公安网专网席位：查看警情同步、手动关联事件及处置/报告/复盘全流程，无互联网端入口。',
     permissions: {
+      'eagle:system:PPOIC:detail:internet:view': false,
+      'eagle:system:PPOIC:detail:police:view': true,
+      'eagle:system:PPOIC:monitor:internet:view': false,
+      'eagle:system:PPOIC:disposal:police:view': true,
+      'eagle:system:PPOIC:report:police:view': true,
+      'eagle:system:PPOIC:review:police:view': true,
       'eagle:system:PPOIC:intranetAlertNotify': false,
       'eagle:system:PPOIC:intranetAlertList': true,
-      'eagle:system:PPOIC:canApprove': true,
+      'eagle:system:PPOIC:canApprove': false,
       'eagle:system:PPOIC:canCreateEvent': false,
       'eagle:system:PPOIC:canExport': true,
     },
@@ -183,8 +284,14 @@ export const ROLE_PRESETS: RolePreset[] = [
     roleName: '清江浦分局 · 处置民警',
     deptCode: '清江浦区',
     deptName: '清江浦区分局',
-    description: '无内网派单权限，仅可在列表中查看可见部门包含「清江浦区分局」的事件并开展处置。',
+    description: '仅可查看可见部门包含「清江浦区分局」的事件，拥有双端事件详情及处置、报告、复盘操作权限。',
     permissions: {
+      'eagle:system:PPOIC:detail:internet:view': true,
+      'eagle:system:PPOIC:detail:police:view': true,
+      'eagle:system:PPOIC:monitor:internet:view': true,
+      'eagle:system:PPOIC:disposal:police:view': true,
+      'eagle:system:PPOIC:report:police:view': true,
+      'eagle:system:PPOIC:review:police:view': true,
       'eagle:system:PPOIC:intranetAlertNotify': false,
       'eagle:system:PPOIC:intranetAlertList': false,
       'eagle:system:PPOIC:canApprove': false,
@@ -198,8 +305,14 @@ export const ROLE_PRESETS: RolePreset[] = [
     roleName: '金湖县局 · 处置民警',
     deptCode: '金湖县',
     deptName: '金湖县公安局',
-    description: '用于验证多部门隔离：未勾选「金湖县公安局」的事件在本账号列表中完全不可见。',
+    description: '用于验证多部门可见隔离：未勾选「金湖县公安局」的事件在互联网与公安网两端均完全不可见。',
     permissions: {
+      'eagle:system:PPOIC:detail:internet:view': true,
+      'eagle:system:PPOIC:detail:police:view': true,
+      'eagle:system:PPOIC:monitor:internet:view': true,
+      'eagle:system:PPOIC:disposal:police:view': true,
+      'eagle:system:PPOIC:report:police:view': true,
+      'eagle:system:PPOIC:review:police:view': true,
       'eagle:system:PPOIC:intranetAlertNotify': false,
       'eagle:system:PPOIC:intranetAlertList': false,
       'eagle:system:PPOIC:canApprove': false,
@@ -276,7 +389,7 @@ export const INITIAL_INTRANET_ALERTS: IntranetAlertRecord[] = [
     CJYXM: '陈志强（清江浦派出所）',
     CJCS: '辖区派出所6名警力已到场拉设警戒带并劝离围观人员，已口头制止直播行为，正引导商户代表至物业办公室协商；因现场视频已上传短视频平台，请网安支队协同开展线上舆情布控。',
     GXSJC: 1797558610000,
-    coDisposeStatus: 'PENDING',
+    linkStatus: 'UNLINKED',
   },
   {
     ZLDBH: '202612180855091192ef08',
@@ -297,7 +410,7 @@ export const INITIAL_INTRANET_ALERTS: IntranetAlertRecord[] = [
     CJYXM: '赵建军（交警二大队）',
     CJCS: '交警已到场固定现场痕迹并带离涉事车辆，确认无人员受伤；请网安支队协助排查校门口不实碰撞谣言扩散链条。',
     GXSJC: 1797555920000,
-    coDisposeStatus: 'PENDING',
+    linkStatus: 'UNLINKED',
   },
   {
     ZLDBH: '20261217185224491024cd230',
@@ -318,7 +431,7 @@ export const INITIAL_INTRANET_ALERTS: IntranetAlertRecord[] = [
     CJYXM: 'Ds贾涛',
     CJCS: '',
     GXSJC: 1797504743764,
-    coDisposeStatus: 'PENDING',
+    linkStatus: 'UNLINKED',
   },
   {
     ZLDBH: '202612171420183310bc41',
@@ -339,7 +452,7 @@ export const INITIAL_INTRANET_ALERTS: IntranetAlertRecord[] = [
     CJYXM: '周立强（高良涧派出所）',
     CJCS: '社区民警联合供电抢修队已进驻现场说明抢修预计17时恢复，当前聚集情绪逐步平缓，建议线上持续监测小区关键词防止二次炒作。',
     GXSJC: 1797489600000,
-    coDisposeStatus: 'PENDING',
+    linkStatus: 'UNLINKED',
   },
   {
     ZLDBH: '202612161015338840aa72',
@@ -360,133 +473,12 @@ export const INITIAL_INTRANET_ALERTS: IntranetAlertRecord[] = [
     CJYXM: '徐海峰（涟城派出所）',
     CJCS: '督察及法制部门已调取全程执法记录仪画面固定证据，现场人员已劝离，请网安支队跟进核查传播源头并协同处置。',
     GXSJC: 1797390900000,
-    coDisposeStatus: 'OPENED',
-    eventId: 'evt-102',
-    openedBy: '陈志远（网安值班员）',
-    openedAt: '2026-12-16 10:28:15',
-    openedVisibleDepts: ['wazd', 'zhzx', '涟水县'],
+    linkStatus: 'LINKED',
+    linkedEventId: 'evt-102',
+    linkedBy: '陈志远（网安值班员）',
+    linkedAt: '2026-12-16 10:35:20',
   },
 ];
-
-function matchDistrictFromAlert(alert: IntranetAlertRecord): string {
-  const text = `${alert.SFDZ} ${alert.SJXQ}`;
-  const found = DEPARTMENT_OPTIONS.find(
-    (d) => d.group === '区县分局' && text.includes(d.value.replace('区', '').replace('县', ''))
-  );
-  if (found) return found.value;
-  if (alert.XZQH === '320812') return '清江浦区';
-  if (alert.XZQH === '320803') return '淮安区';
-  if (alert.XZQH === '320804') return '淮阴区';
-  if (alert.XZQH === '320813') return '洪泽区';
-  if (alert.XZQH === '320826') return '涟水县';
-  if (alert.XZQH === '320831') return '金湖县';
-  if (alert.XZQH === '320830') return '盱眙县';
-  return '生态文旅区';
-}
-
-export function buildAiDesignFromIntranetAlert(alert: IntranetAlertRecord): {
-  suggestedTitle: string;
-  suggestedSummary: string;
-  matchedDistrict: string;
-  defaultVisibleDepts: string[];
-  suggestedOpinionType: string[];
-  suggestedRiskLevel: RiskLevel;
-  networkConfig: NetworkControlConfig;
-  aiJudgement: {
-    riskLevelSuggestion: RiskLevel;
-    summary: string;
-    keyObservations: string[];
-    sceneDescription: string;
-  };
-  similarCases: SimilarCase[];
-} {
-  const matchedDistrict = matchDistrictFromAlert(alert);
-  const cityName = XZQH_MAP[alert.XZQH] || '淮安市';
-
-  // 从 SFDZ、SJXQ、AYMC、CJCS 提取核心地标和风险实体词
-  const placeMatch = alert.SFDZ.match(/(万达广场|吾悦广场|实验小学|湖畔新城|农贸市场|玉兰路|楚州大道|翔宇大道)/);
-  const placeToken = placeMatch ? placeMatch[1] : alert.SFDZ.replace(/淮安市[^区县]*[区县]/, '').slice(0, 10);
-
-  let coreTopicTokens = '聚集|维权|冲突|围观';
-  let opinionType = ['社会安全', '群体性事件'];
-  let riskLevel: RiskLevel = '橙色';
-
-  if (alert.SJXQ.includes('校') || alert.AYMC.includes('校')) {
-    coreTopicTokens = '小学|校门口|撞人|事故|家长';
-    opinionType = ['公共治理', '网络谣言'];
-    riskLevel = '红色';
-  } else if (alert.SJXQ.includes('停电') || alert.SJXQ.includes('物业') || alert.SJXQ.includes('商户')) {
-    coreTopicTokens = '停电|物业|聚集|讨说法|维权';
-    opinionType = ['社会安全', '群体性事件'];
-    riskLevel = '红色';
-  } else if (alert.SJXQ.includes('执法') || alert.AYMC.includes('涉警')) {
-    coreTopicTokens = '执法|民警|城管|推搡|真相';
-    opinionType = ['涉警涉政', '涉警负面'];
-    riskLevel = '红色';
-  } else if (alert.SJXQ.includes('聚集') || alert.AYMC.includes('求助')) {
-    coreTopicTokens = '聚集|围观|现场视频|求助|纠纷';
-    opinionType = ['社会安全', '群体性事件'];
-    riskLevel = '橙色';
-  }
-
-  const keywordLogic = `(${matchedDistrict}|${placeToken}) AND (${coreTopicTokens})`;
-  const excludeWords = '广告、促销、打折、房产租售、招聘信息、测试工单';
-
-  const shortPlace = placeToken || matchedDistrict;
-  const suggestedTitle = `${cityName.slice(0, 3)}${matchedDistrict}${shortPlace}${alert.AYMC.replace('其他', '')}涉稳舆情协同处置`;
-  const suggestedSummary = `${alert.SJXQ}${alert.CJCS ? `\n【现场处警措施】${alert.CJCS}` : ''}`;
-
-  return {
-    suggestedTitle,
-    suggestedSummary,
-    matchedDistrict,
-    defaultVisibleDepts: Array.from(new Set(['wazd', 'zhzx', matchedDistrict])),
-    suggestedOpinionType: opinionType,
-    suggestedRiskLevel: riskLevel,
-    networkConfig: {
-      keywords: keywordLogic,
-      priorityPlaces: `江苏省/${cityName.slice(0, 3)}/${matchedDistrict}`,
-      excludeWords,
-      siteTypes: ['抖音', '微博', '小红书', '今日头条', '快手'],
-      matchMode: ['标题', '正文', 'OCR图文识别', '视频语音转写'],
-      sentiment: ['负面', '中性'],
-      itemType: ['原帖', '转发', '评论'],
-      aiSourceFields: ['事发地址(SFDZ)', '事件内容(SJXQ)', '案由名称(AYMC)', '处警措施(CJCS)', '行政区划(XZQH)'],
-    },
-    aiJudgement: {
-      riskLevelSuggestion: riskLevel,
-      sceneDescription: `接内网指挥中心（指令单 ${alert.ZLDBH.slice(-8)}）通报：事发地位于${alert.SFDZ}，案由为「${alert.AYMC}」，接警员${alert.JJYXM}、处警员${alert.CJYXM}。${alert.CJCS ? '现场已开展先期处置。' : '暂未反馈现场处警措施，需持续核查现场态势。'}`,
-      summary: `AI 综合分析内网警情全要素认为：事发地属商业密集或民生敏感区域，存在现场围观人员拍摄短视频及群聊二次加工传播风险，建议立即启动「${matchedDistrict} + ${shortPlace}」定向关键词布控，并同步授权市局指挥中心与${matchedDistrict}分局协同处置。`,
-      keyObservations: [
-        `重点排查事发地「${placeToken}」周边 3 公里内抖音同城热榜与直播切片。`,
-        `核查「${alert.AYMC}」是否存在情绪化夸大标题或不实伤亡/冲突谣言。`,
-        alert.CJCS
-          ? '结合处警措施跟进最新协商进展，适时由宣传部门准备权威情况通报。'
-          : '当前警情处警措施字段暂空，建议立即联系处警单位补充现场反馈。',
-      ],
-    },
-    similarCases: [
-      {
-        id: 'sim-1',
-        title: `2025年11月${matchedDistrict}商圈商户物业纠纷聚集舆情处置`,
-        similarity: 92,
-        occurTime: '2025-11-14 15:20',
-        dutyArea: matchedDistrict,
-        riskPoints: '商户现场拍摄维权视频易引发同城账号搬运剪辑，评论区易出现“强拆”“暴力清场”等次生谣言。',
-        controlKeyPoints: '接报30分钟内对商圈地标词+纠纷词上线全网预警，第一时间联系辖区派出所固定现场事实并协同网评引导。',
-      },
-      {
-        id: 'sim-2',
-        title: '市区学校门口交通刮擦引发不实撞人谣言处置案例',
-        similarity: 84,
-        occurTime: '2026-01-09 08:35',
-        dutyArea: '淮安区',
-        riskPoints: '家长微信群断章取义传播现场照片，短时间内形成恐慌性转发。',
-        controlKeyPoints: '快速定位两群扩散源头群组，通过交警官方声明与群内辟谣图文实现2小时内降温平息。',
-      },
-    ],
-  };
-}
 
 export const INITIAL_EVENTS: EventItem[] = [
   {
@@ -504,6 +496,7 @@ export const INITIAL_EVENTS: EventItem[] = [
     reporter: '张伟（清江浦网安）',
     address: '淮安市清江浦区翔宇大道万达广场北广场',
     sourceType: 'APP',
+    syncedToPoliceAt: '2026-12-18 09:15:00',
     volume: 112400,
     spreadRate24: 42.5,
     originalCount: 386,
@@ -821,9 +814,9 @@ export const INITIAL_EVENTS: EventItem[] = [
   },
   {
     id: 'evt-102',
-    title: '涟水县农贸市场执法争议视频网上传播（内网派单开启）',
+    title: '涟水县农贸市场执法争议视频网上传播',
     summary:
-      '【内网指挥中心派单协同】涟水县农贸市场周边摊位占道整治引发口角争执，现场围观人员拍摄执法片段配文“粗暴执法”在抖音传播。督察与法制部门已固定执法记录仪证据。',
+      '网安值班人员接专网通知后在互联网端手动创建舆情布控事件：涟水县农贸市场周边摊位占道整治引发口角争执，现场围观人员拍摄执法片段配文“粗暴执法”在抖音传播。',
     opinionType: ['涉警涉政', '涉警负面'],
     opinionTypeLabel: '涉警负面',
     dutyArea: '涟水县',
@@ -831,10 +824,13 @@ export const INITIAL_EVENTS: EventItem[] = [
     riskLevel: '红色',
     occurTime: '2026-12-16 10:12:05',
     reportTime: '2026-12-16 10:28:15',
-    reporter: 'Ds王磊（内网指挥中心派单）',
+    reporter: '陈志远（互联网端人工建单）',
     address: '淮安市涟水县常青西路农贸市场南门',
-    sourceType: 'INTRANET',
-    intranetAlert: INITIAL_INTRANET_ALERTS[4],
+    sourceType: 'MANUAL',
+    syncedToPoliceAt: '2026-12-16 10:32:00',
+    linkedAlertId: '202612161015338840aa72',
+    linkedBy: '陈志远（网安值班员）',
+    linkedAt: '2026-12-16 10:35:20',
     volume: 86300,
     spreadRate24: 26.4,
     originalCount: 214,
@@ -868,7 +864,7 @@ export const INITIAL_EVENTS: EventItem[] = [
     },
     aiJudgement: {
       riskLevelSuggestion: '红色',
-      sceneDescription: '内网指挥中心指令单 8840aa72 派单协同，涉农贸市场占道整治执法争议。',
+      sceneDescription: '互联网端人工建单并回传公安网后，已完成与指令单 8840aa72 的 1:1 关联绑定。',
       summary: '断章取义类涉警视频极易在短视频平台引发二次舆情，建议即刻固化原始视频事实，联动涟水县局做好正面回应准备。',
       keyObservations: ['重点排查剪辑去头去尾片段的首发账号。', '协同督察部门出具事实核查口径。'],
     },
@@ -947,6 +943,7 @@ export const INITIAL_EVENTS: EventItem[] = [
     reporter: '周建（淮安区网安）',
     address: '淮安市淮安区淮城镇某小学',
     sourceType: 'APP',
+    syncedToPoliceAt: '2026-12-17 12:45:00',
     volume: 49200,
     spreadRate24: 15.8,
     originalCount: 152,
@@ -1020,6 +1017,7 @@ export const INITIAL_EVENTS: EventItem[] = [
     reporter: '马超（淮阴网安）',
     address: '京沪高速淮阴南收费站附近',
     sourceType: 'MANUAL',
+    syncedToPoliceAt: '2026-12-17 08:10:00',
     volume: 37400,
     spreadRate24: -14.2,
     originalCount: 94,
@@ -1093,6 +1091,7 @@ export const INITIAL_EVENTS: EventItem[] = [
     reporter: '刘波（洪泽网安）',
     address: '淮安市洪泽区洪泽湖大道某楼盘售楼处',
     sourceType: 'MANUAL',
+    syncedToPoliceAt: '2026-12-16 16:05:00',
     volume: 20400,
     spreadRate24: 3.1,
     originalCount: 68,
@@ -1155,6 +1154,7 @@ export const INITIAL_EVENTS: EventItem[] = [
     reporter: '孙浩然（金湖网安）',
     address: '淮安市金湖县建设路中学门前',
     sourceType: 'MANUAL',
+    syncedToPoliceAt: '2026-12-15 09:15:00',
     volume: 9600,
     spreadRate24: -5.2,
     originalCount: 34,

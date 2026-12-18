@@ -5,6 +5,7 @@ import {
   Button,
   Cascader,
   DatePicker,
+  Popconfirm,
   Select,
   Table,
   Tag,
@@ -19,13 +20,19 @@ import {
   CheckCircle2,
   ChevronRight,
   Download,
+  Globe,
+  Link2,
   ListChecks,
+  Lock,
   RefreshCw,
   RotateCcw,
   Search,
+  Shield,
   ShieldAlert,
+  ShieldCheck,
   TrendingDown,
   TrendingUp,
+  Unlink,
   Users,
   Wand2,
 } from 'lucide-react';
@@ -80,10 +87,16 @@ function buildSvgPoints(series: number[]): string {
 export const OverviewPage: React.FC = () => {
   const { message } = App.useApp();
   const {
+    networkEnv,
     currentUser,
     hasPermission,
+    hasModuleEntryAccess,
+    setView,
     visibleEvents,
-    pendingIntranetCount,
+    unlinkedAlertCount,
+    getLinkedAlertByEvent,
+    openBindEventToAlertModal,
+    unbindAlertFromEvent,
     pendingApprovalCount,
     openEventDetail,
     openCreateEventDialog,
@@ -166,6 +179,9 @@ export const OverviewPage: React.FC = () => {
     { label: '一个月', value: [dayjs().subtract(29, 'day').startOf('day'), dayjs().endOf('day')] },
   ];
 
+  const isPolice = networkEnv === 'police';
+  const hasEntryAccess = hasModuleEntryAccess(networkEnv);
+
   const columns: ColumnsType<EventItem> = [
     {
       title: '事件标题',
@@ -179,14 +195,84 @@ export const OverviewPage: React.FC = () => {
             <AlertTriangle className="w-4 h-4 text-[#ff4d4f] shrink-0" />
           )}
           <span className="font-semibold text-[#222] truncate">{text}</span>
-          {record.sourceType === 'INTRANET' && (
-            <Tag color="blue" className="!m-0 text-[10px] px-1.5 leading-4 shrink-0">
-              内网派单
-            </Tag>
+          {!isPolice && (
+            <Tooltip title={`已单向同步至公安网端：${record.syncedToPoliceAt}`}>
+              <Tag color="cyan" className="!m-0 text-[10px] px-1.5 leading-4 shrink-0">
+                已回传公安网
+              </Tag>
+            </Tooltip>
           )}
         </div>
       ),
     },
+    ...(isPolice
+      ? ([
+          {
+            title: '关联内网警情',
+            key: 'linkedAlert',
+            width: 205,
+            render: (_, record) => {
+              const linkedAlert = getLinkedAlertByEvent(record);
+              if (linkedAlert) {
+                return (
+                  <div
+                    className="flex items-center justify-between gap-1.5"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <Tooltip
+                      title={
+                        <div className="text-[12px] space-y-0.5">
+                          <div>案由：{linkedAlert.AYMC}</div>
+                          <div>指令单：{linkedAlert.ZLDBH}</div>
+                          <div>事发地：{linkedAlert.SFDZ}</div>
+                        </div>
+                      }
+                    >
+                      <Tag color="success" className="!m-0 text-[11px] max-w-[136px] truncate">
+                        {linkedAlert.AYMC} · …{linkedAlert.ZLDBH.slice(-4)}
+                      </Tag>
+                    </Tooltip>
+                    <Popconfirm
+                      title="确认取消关联？"
+                      description="取消关联后可重新选择其他内网警情"
+                      okText="确认"
+                      cancelText="取消"
+                      onConfirm={() => unbindAlertFromEvent(linkedAlert.ZLDBH, record.id)}
+                    >
+                      <Button
+                        type="link"
+                        size="small"
+                        danger
+                        className="!p-0 !h-auto text-[11px]"
+                        icon={<Unlink className="w-3 h-3" />}
+                      >
+                        取消关联
+                      </Button>
+                    </Popconfirm>
+                  </div>
+                );
+              }
+              return (
+                <div
+                  className="flex items-center gap-1.5"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <Tag className="!m-0 text-[11px] text-[#888]">未关联</Tag>
+                  <Button
+                    size="small"
+                    type="link"
+                    className="!p-0 !h-auto text-[11.5px]"
+                    icon={<Link2 className="w-3 h-3" />}
+                    onClick={() => openBindEventToAlertModal(record.id)}
+                  >
+                    关联警情
+                  </Button>
+                </div>
+              );
+            },
+          },
+        ] as ColumnsType<EventItem>)
+      : []),
     {
       title: '舆情类型',
       dataIndex: 'opinionTypeLabel',
@@ -362,6 +448,43 @@ export const OverviewPage: React.FC = () => {
     },
   ];
 
+  if (!hasEntryAccess) {
+    const requiredName = isPolice
+      ? '警舆同处-事件详情-公安网查看'
+      : '警舆同处-事件详情-互联网查看';
+    const requiredCode = isPolice
+      ? 'eagle:system:PPOIC:detail:police:view'
+      : 'eagle:system:PPOIC:detail:internet:view';
+    return (
+      <div className="p-6 max-w-[960px] mx-auto">
+        <div className="bg-white rounded-xl border border-[#EAECEF] p-10 flex flex-col items-center text-center gap-3 shadow-sm">
+          <div className="w-12 h-12 rounded-full bg-[#F1F5F9] text-[#64748B] flex items-center justify-center">
+            <Lock className="w-6 h-6" />
+          </div>
+          <div className="text-[16px] font-bold text-[#222]">
+            当前角色暂无{isPolice ? '公安网端' : '互联网端'}「警舆同处」模块入口权限
+          </div>
+          <div className="text-[13px] text-[#666] max-w-[540px] leading-relaxed">
+            当前账号「{currentUser.roleName}」未开启权限点「<strong>{requiredName}</strong>」（
+            <code className="px-1.5 py-0.5 rounded bg-[#F1F5F9] text-[#075EFF] font-mono text-[12px]">
+              {requiredCode}
+            </code>
+            ），因此无法访问{isPolice ? '公安网端' : '互联网端'}列表与详情。
+          </div>
+          <div className="flex items-center gap-2.5 mt-2">
+            <Button
+              type="primary"
+              icon={<ShieldCheck className="w-3.5 h-3.5" />}
+              onClick={() => setView('rolePermissions')}
+            >
+              前往「角色权限管理」配置权限
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="p-4 space-y-4 max-w-[1720px] mx-auto">
       {/* 1. 顶部筛选操作卡 */}
@@ -446,17 +569,20 @@ export const OverviewPage: React.FC = () => {
               查询
             </Button>
 
-            <Button
-              className="!text-[#009966] !border-[#009966] hover:!bg-[#009966]/8"
-              icon={<ListChecks className="w-3.5 h-3.5" />}
-              onClick={() => setCommandDialogOpen(true)}
-            >
-              防控提示
-            </Button>
+            {/* 互联网端功能入口：防控提示、审批中心、新建事件 */}
+            {!isPolice && (
+              <Button
+                className="!text-[#009966] !border-[#009966] hover:!bg-[#009966]/8"
+                icon={<ListChecks className="w-3.5 h-3.5" />}
+                onClick={() => setCommandDialogOpen(true)}
+              >
+                防控提示
+              </Button>
+            )}
 
-            {/* 新增：受「内网警情列表权限」控制的警情同步入口 */}
-            {hasPermission('eagle:system:PPOIC:intranetAlertList') && (
-              <Badge count={pendingIntranetCount} offset={[-4, 2]}>
+            {/* 公安网端功能入口：专网警情同步台账 */}
+            {isPolice && hasPermission('eagle:system:PPOIC:intranetAlertList') && (
+              <Badge count={unlinkedAlertCount} offset={[-4, 2]}>
                 <Button
                   className="!text-[#075EFF] !border-[#075EFF] !bg-[#F5F8FF] hover:!bg-[#E8F0FF]"
                   icon={<RefreshCw className="w-3.5 h-3.5" />}
@@ -467,7 +593,7 @@ export const OverviewPage: React.FC = () => {
               </Badge>
             )}
 
-            {hasPermission('eagle:system:PPOIC:canApprove') && (
+            {!isPolice && hasPermission('eagle:system:PPOIC:canApprove') && (
               <Badge count={pendingApprovalCount} offset={[-4, 2]}>
                 <Button
                   className="!text-[#075EFF] !border-[#075EFF] hover:!bg-[#075EFF]/8"
@@ -479,7 +605,7 @@ export const OverviewPage: React.FC = () => {
               </Badge>
             )}
 
-            {hasPermission('eagle:system:PPOIC:canCreateEvent') && (
+            {!isPolice && hasPermission('eagle:system:PPOIC:canCreateEvent') && (
               <Button
                 className="!bg-[#ED1C24] !border-[#ED1C24] !text-white hover:!bg-[#F04A50] hover:!border-[#F04A50]"
                 icon={<Bell className="w-3.5 h-3.5" />}
@@ -495,19 +621,53 @@ export const OverviewPage: React.FC = () => {
       {/* 2. AI 智能摘要横幅 */}
       <section
         className="bg-white rounded-lg px-6 py-3.5 border border-[#EAECEF] flex items-center gap-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.03)]"
-        style={{ borderLeft: '4px solid #075EFF' }}
+        style={{ borderLeft: `4px solid ${isPolice ? '#1E3A8A' : '#075EFF'}` }}
       >
-        <div className="w-8 h-8 rounded-lg bg-[#075EFF] text-white flex items-center justify-center shrink-0">
+        <div
+          className={`w-8 h-8 rounded-lg text-white flex items-center justify-center shrink-0 ${
+            isPolice ? 'bg-[#1E3A8A]' : 'bg-[#075EFF]'
+          }`}
+        >
           <Wand2 className="w-4 h-4" />
         </div>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-[15px] font-semibold text-[#075EFF]">
-              AI 智能摘要
-            </span>
-            <span className="text-[11px] px-2 py-0.5 rounded bg-[#F3F4F6] text-[#666]">
-              已按当前部门（{currentUser.deptName}）过滤可见事件
-            </span>
+          <div className="flex items-center justify-between gap-2 flex-wrap mb-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[15px] font-semibold text-[#075EFF]">
+                AI 智能摘要
+              </span>
+              <Tag
+                color={isPolice ? 'geekblue' : 'blue'}
+                className="!m-0 text-[11px] !inline-flex !items-center gap-1 whitespace-nowrap"
+              >
+                {isPolice ? (
+                  <Shield className="w-3 h-3 shrink-0" />
+                ) : (
+                  <Globe className="w-3 h-3 shrink-0" />
+                )}
+                <span>
+                  {isPolice
+                    ? '公安网端 · 警情关联与处置报告复盘'
+                    : '互联网端 · 事件建单与线上布控'}
+                </span>
+              </Tag>
+              <span className="text-[11px] px-2 py-0.5 rounded bg-[#F3F4F6] text-[#666]">
+                已按当前部门（{currentUser.deptName}）过滤可见事件
+              </span>
+            </div>
+
+            {isPolice &&
+              unlinkedAlertCount > 0 &&
+              hasPermission('eagle:system:PPOIC:intranetAlertList') && (
+                <Button
+                  type="link"
+                  size="small"
+                  className="!p-0 !h-auto text-[12px] font-medium"
+                  onClick={() => setIntranetSyncDialogOpen(true)}
+                >
+                  当前有 {unlinkedAlertCount} 条待绑定专网警情，点击前往关联 →
+                </Button>
+              )}
           </div>
           <div className="text-[13.5px] text-[#222] leading-relaxed">
             {aiSummaryText}
@@ -537,7 +697,7 @@ export const OverviewPage: React.FC = () => {
                 <ShieldAlert className="w-8 h-8 text-[#94A3B8]" />
                 <div>当前部门（{currentUser.deptName}）暂无可见的警舆同处事件</div>
                 <div className="text-[12px] text-[#999]">
-                  可在顶栏切换角色（如「网安支队」）或通过「警情同步 / 新建事件」授权本部门可见
+                  可在顶栏切换角色（如「网安支队」）或通过{isPolice ? '「角色权限管理」' : '「新建事件」'}配置本部门可见范围
                 </div>
               </div>
             ),

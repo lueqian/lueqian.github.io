@@ -6,7 +6,11 @@ import {
   CopyCheck,
   Crosshair,
   FileText,
+  Globe,
+  Link2,
+  Lock,
   Settings,
+  Shield,
   Users,
 } from 'lucide-react';
 import { DEPT_LABEL_MAP, DISTRICT_OPTIONS, SITE_SOURCE_OPTIONS } from '../../mock-data';
@@ -59,6 +63,10 @@ const STEPS: {
 
 export const EventDetailPage: React.FC = () => {
   const {
+    networkEnv,
+    hasModuleEntryAccess,
+    getAllowedDetailSteps,
+    getLinkedAlertByEvent,
     activeEvent,
     detailStep,
     setDetailStep,
@@ -70,6 +78,30 @@ export const EventDetailPage: React.FC = () => {
   const [form] = Form.useForm();
 
   if (!activeEvent) return null;
+
+  const isPolice = networkEnv === 'police';
+  if (!hasModuleEntryAccess(networkEnv)) {
+    return (
+      <div className="p-6 max-w-[900px] mx-auto">
+        <div className="bg-white rounded-xl border border-[#EAECEF] p-10 flex flex-col items-center text-center gap-3 shadow-sm">
+          <Lock className="w-8 h-8 text-[#64748B]" />
+          <div className="text-[16px] font-bold text-[#222]">
+            暂无当前网络端事件详情访问权限
+          </div>
+          <Button type="primary" onClick={backToOverview}>
+            返回列表
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  const allowedStepKeys = getAllowedDetailSteps(networkEnv);
+  const visibleSteps = STEPS.filter((s) => allowedStepKeys.includes(s.value));
+  const currentStep = allowedStepKeys.includes(detailStep)
+    ? detailStep
+    : visibleSteps[0]?.value || 'detail';
+  const linkedAlert = getLinkedAlertByEvent(activeEvent);
 
   const openEditModal = () => {
     form.setFieldsValue({
@@ -112,7 +144,7 @@ export const EventDetailPage: React.FC = () => {
     蓝色: 'risk-blue',
   };
 
-  const activeIdx = STEPS.findIndex((s) => s.value === detailStep);
+  const activeIdx = visibleSteps.findIndex((s) => s.value === currentStep);
 
   return (
     <div className="p-4 max-w-[1640px] mx-auto space-y-3.5">
@@ -128,7 +160,7 @@ export const EventDetailPage: React.FC = () => {
             <span>返回列表</span>
           </button>
           <span className="text-[#CCCCCC]">/</span>
-          <h2 className="text-[16px] font-bold text-[#222] truncate max-w-[560px]">
+          <h2 className="text-[16px] font-bold text-[#222] truncate max-w-[520px]">
             {activeEvent.title}
           </h2>
           <span className={`risk-tag ${riskClassMap[activeEvent.riskLevel]}`}>
@@ -137,13 +169,31 @@ export const EventDetailPage: React.FC = () => {
           <span className={`status-tag ${statusMap[activeEvent.status].cls}`}>
             {statusMap[activeEvent.status].label}
           </span>
-          <Tag color={activeEvent.sourceType === 'INTRANET' ? 'blue' : 'default'} className="!m-0">
-            {activeEvent.sourceType === 'INTRANET'
-              ? '内网指挥中心派单'
-              : activeEvent.sourceType === 'APP'
-              ? '手机App上报'
-              : '平台新建'}
+          <Tag color={activeEvent.sourceType === 'APP' ? 'blue' : 'default'} className="!m-0">
+            {activeEvent.sourceType === 'APP' ? '手机App上报' : '互联网建单'}
           </Tag>
+
+          {isPolice ? (
+            <Tag
+              color={linkedAlert ? 'success' : 'warning'}
+              className="!m-0 !inline-flex !items-center gap-1 whitespace-nowrap shrink-0"
+            >
+              <Link2 className="w-3 h-3 shrink-0" />
+              <span>
+                {linkedAlert
+                  ? `已绑定警情 …${linkedAlert.ZLDBH.slice(-6)}`
+                  : '未关联内网警情'}
+              </span>
+            </Tag>
+          ) : (
+            <Tag
+              color="cyan"
+              className="!m-0 !inline-flex !items-center gap-1 whitespace-nowrap shrink-0"
+            >
+              <Globe className="w-3 h-3 shrink-0" />
+              <span>已单向回传公安网</span>
+            </Tag>
+          )}
         </div>
 
         <Tooltip
@@ -165,11 +215,15 @@ export const EventDetailPage: React.FC = () => {
         </Tooltip>
       </header>
 
-      {/* 5 阶段横向步骤条 */}
-      <section className="bg-white rounded-lg border border-[#EAECEF] px-6 py-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
-        <div className="flex items-center justify-between gap-2">
-          {STEPS.map((step, idx) => {
-            const isActive = step.value === detailStep;
+      {/* 动态端侧横向步骤条 */}
+      <section className="bg-white rounded-lg border border-[#EAECEF] px-6 py-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-3">
+        <div
+          className={`flex items-center gap-2 flex-wrap ${
+            visibleSteps.length <= 3 ? 'justify-start' : 'justify-between'
+          }`}
+        >
+          {visibleSteps.map((step, idx) => {
+            const isActive = step.value === currentStep;
             const isFinished = idx <= activeIdx;
             const lineFinished = idx < activeIdx;
 
@@ -207,9 +261,13 @@ export const EventDetailPage: React.FC = () => {
                   </div>
                 </button>
 
-                {idx < STEPS.length - 1 && (
+                {idx < visibleSteps.length - 1 && (
                   <div
-                    className={`flex-1 h-[2px] min-w-[20px] rounded transition-colors ${
+                    className={`${
+                      visibleSteps.length <= 3
+                        ? 'w-[120px] shrink-0'
+                        : 'flex-1 min-w-[20px]'
+                    } h-[2px] rounded transition-colors ${
                       lineFinished ? 'bg-[#075EFF]' : 'bg-[#E5E7EB]'
                     }`}
                   />
@@ -217,16 +275,35 @@ export const EventDetailPage: React.FC = () => {
               </React.Fragment>
             );
           })}
+          {visibleSteps.length <= 3 && (
+            <div className="flex-1 h-[2px] min-w-[40px] rounded bg-[#F0F2F5]" />
+          )}
+        </div>
+
+        <div className="pt-2 border-t border-[#F3F4F6] flex items-center justify-between gap-2 text-[12px] text-[#666] flex-wrap">
+          <span className="inline-flex items-center gap-1.5">
+            {isPolice ? (
+              <Shield className="w-3.5 h-3.5 text-[#1E3A8A]" />
+            ) : (
+              <Globe className="w-3.5 h-3.5 text-[#075EFF]" />
+            )}
+            {isPolice
+              ? '当前为【公安网端】：展示互联网单向回传数据，支持绑定内网警情及授权子模块全部操作（不含布控）'
+              : '当前为【互联网端】：仅开放「事件详情」与「布控」，严禁在互联网端操作处置、报告与复盘'}
+          </span>
+          <span className="text-[11.5px] text-[#888]">
+            最近回传公安网时间：{activeEvent.syncedToPoliceAt}
+          </span>
         </div>
       </section>
 
       {/* 当前阶段主内容 */}
       <main>
-        {detailStep === 'detail' && <Stage1EventDetail onEdit={openEditModal} />}
-        {detailStep === 'control' && <Stage2ControlDeploy onEdit={openEditModal} />}
-        {detailStep === 'dispose' && <Stage3EventDisposal />}
-        {detailStep === 'report' && <Stage4StageReport />}
-        {detailStep === 'review' && <Stage5ReviewSummary />}
+        {currentStep === 'detail' && <Stage1EventDetail onEdit={openEditModal} />}
+        {currentStep === 'control' && !isPolice && <Stage2ControlDeploy onEdit={openEditModal} />}
+        {currentStep === 'dispose' && isPolice && <Stage3EventDisposal />}
+        {currentStep === 'report' && isPolice && <Stage4StageReport />}
+        {currentStep === 'review' && isPolice && <Stage5ReviewSummary />}
       </main>
 
       {/* 编辑事件协同部门与布控信息弹窗 */}

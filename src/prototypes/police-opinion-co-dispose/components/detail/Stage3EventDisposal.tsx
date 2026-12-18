@@ -21,6 +21,7 @@ import {
   Link2,
   Plus,
   Send,
+  Shield,
   Sparkles,
   Trash2,
   Upload,
@@ -220,14 +221,23 @@ export const Stage3EventDisposal: React.FC = () => {
       {/* 主处置区卡片 */}
       <section className="bg-white rounded-lg border border-[#EAECEF] p-5 space-y-4">
         <div className="flex items-center justify-between flex-wrap gap-3 pb-3 border-b border-[#F0F0F0]">
-          <Segmented
-            value={disposalSubTab}
-            onChange={(val) => setDisposalSubTab(val as DisposalSubTabKey)}
-            options={[
-              { label: `网上处置 (${onlineTotal})`, value: 'online' },
-              { label: `两群处置 (${groupTotal})`, value: 'group' },
-            ]}
-          />
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <Segmented
+              value={disposalSubTab}
+              onChange={(val) => setDisposalSubTab(val as DisposalSubTabKey)}
+              options={[
+                { label: `网上处置 (${onlineTotal})`, value: 'online' },
+                { label: `两群处置 (${groupTotal})`, value: 'group' },
+              ]}
+            />
+            <Tag
+              color="geekblue"
+              className="!m-0 text-[11px] !inline-flex !items-center gap-1 whitespace-nowrap"
+            >
+              <Shield className="w-3 h-3 shrink-0" />
+              <span>公安网端 · 已同步互联网回传数据</span>
+            </Tag>
+          </div>
 
           {disposalSubTab === 'online' ? (
             <Button
