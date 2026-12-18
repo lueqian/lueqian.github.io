@@ -1,0 +1,326 @@
+@import "tailwindcss";
+
+.jytc-root,
+:root {
+  /* 一体化平台 bright_techBlue 核心主题变量 */
+  --theme-color: #075eff;
+  --theme-color-rgb: 7, 94, 255;
+  --theme-sub-color: #075eff;
+  --theme-color-hover: #6986fd;
+  --theme-color-8: rgba(7, 94, 255, 0.8);
+  --theme-color-6: rgba(7, 94, 255, 0.6);
+  --theme-color-4: rgba(7, 94, 255, 0.4);
+  --theme-color-2: rgba(7, 94, 255, 0.2);
+  --theme-color-08: rgba(7, 94, 255, 0.08);
+
+  --page-bg-color: #f6f7fb;
+  --card-bg-color: #ffffff;
+  --card-fit-bg-color: #f9f9f9;
+  --card-sub-bg-color: rgba(153, 153, 153, 0.1);
+  --card-border-color: #e2e2e2;
+  --card-boxShadow-color: rgba(7, 94, 255, 0.08);
+
+  --title-text-color: #222222;
+  --text-color: #222222;
+  --text-color-8: rgba(34, 34, 34, 0.8);
+  --text-color-6: rgba(34, 34, 34, 0.6);
+  --text-color-4: rgba(34, 34, 34, 0.4);
+  --text-color-2: rgba(34, 34, 34, 0.2);
+  --desc-color: rgba(34, 34, 34, 0.5);
+
+  --table-head-bg-color: #f6f6f6;
+  --table-head-text-color: #222222;
+  --table-row-text-color: #606266;
+  --table-row-bg-color: #ffffff;
+  --table-row-bg-hover-color: #f7f7f7;
+  --table-row-border-bottom-color: #eeeeee;
+  --dialog-bg-color: #ffffff;
+
+  /* 语义色 */
+  --jytc-danger-btn: #ed1c24;
+  --jytc-danger-btn-hover: #f04a50;
+  --jytc-control-green: #009966;
+  --jytc-control-green-bg: rgba(0, 153, 102, 0.08);
+}
+
+.jytc-root {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+  color: var(--text-color);
+  background-color: var(--page-bg-color);
+  min-height: 100vh;
+}
+
+/* 自定义细滚动条 */
+.jytc-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.jytc-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.jytc-scroll::-webkit-scrollbar-thumb {
+  background: rgba(34, 34, 34, 0.18);
+  border-radius: 3px;
+}
+
+.jytc-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(34, 34, 34, 0.32);
+}
+
+/* 风险等级胶囊标签 */
+.risk-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.risk-red {
+  color: #f5222d;
+  border: 1px solid #ffccc7;
+  background: #fff1f0;
+}
+
+.risk-orange {
+  color: #fa6a00;
+  border: 1px solid #ffd8bf;
+  background: #fff7e6;
+}
+
+.risk-yellow {
+  color: #d89614;
+  border: 1px solid #ffe58f;
+  background: #fffbe6;
+}
+
+.risk-blue {
+  color: #1677ff;
+  border: 1px solid #bae0ff;
+  background: #e6f4ff;
+}
+
+/* 事件状态标签 */
+.status-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.status-processing {
+  color: #d48806;
+  background: #fff7e6;
+}
+
+.status-done {
+  color: #00a870;
+  background: #e8fff5;
+}
+
+.status-control {
+  color: #1677ff;
+  background: #e6f4ff;
+}
+
+/* AI 预测徽标 */
+.prediction-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.prediction-fast {
+  color: #f5222d;
+  background: #fff1f0;
+}
+
+.prediction-up {
+  color: #fa6a00;
+  background: #fff7e6;
+}
+
+.prediction-slow {
+  color: #d89614;
+  background: #fffbe6;
+}
+
+.prediction-flat {
+  color: #1677ff;
+  background: #e6f4ff;
+}
+
+.prediction-down {
+  color: #00a870;
+  background: #e8fff5;
+}
+
+/* 倾斜绿色指令标签（还原 todoTask.vue） */
+.todo-instruction-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 84px;
+  height: 22px;
+  padding: 0 8px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 6px 2px 6px 2px;
+  transform: skew(-10deg);
+  background: linear-gradient(190deg, #48b158 7%, #72e183 100%);
+  box-shadow: 0 0 0 3px rgba(72, 177, 88, 0.18);
+  white-space: nowrap;
+}
+
+.todo-instruction-tag > span {
+  transform: skew(10deg);
+}
+
+/* 审批消息标签 */
+.audit-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  color: var(--theme-color);
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 4px;
+  background: var(--theme-color-08);
+  white-space: nowrap;
+}
+
+.audit-tag.pending {
+  color: #e6a23c;
+  background: rgba(230, 162, 60, 0.12);
+}
+
+.audit-tag.rejected {
+  color: #e62e2e;
+  background: rgba(230, 46, 46, 0.1);
+}
+
+/* 高亮定位呼吸脉冲动画 */
+@keyframes jytcPulseHighlight {
+  0%,
+  100% {
+    box-shadow: 0 0 0 3px rgba(7, 94, 255, 0.28);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(7, 94, 255, 0.12);
+  }
+}
+
+.jytc-highlight-card {
+  border-color: var(--theme-color) !important;
+  background-color: #f3f7ff !important;
+  animation: jytcPulseHighlight 1.6s ease-in-out 3;
+}
+
+/* Markdown 正文样式（映射自 markdown.less） */
+.jytc-markdown {
+  color: var(--text-color-8);
+  font-size: 14px;
+  line-height: 1.75;
+}
+
+.jytc-markdown h1,
+.jytc-markdown h2,
+.jytc-markdown h3,
+.jytc-markdown h4 {
+  margin: 16px 0 8px;
+  color: var(--title-text-color);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.jytc-markdown h1 {
+  font-size: 20px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--table-row-border-bottom-color);
+}
+
+.jytc-markdown h2 {
+  font-size: 17px;
+}
+
+.jytc-markdown h3 {
+  font-size: 15px;
+}
+
+.jytc-markdown p {
+  margin: 0 0 10px;
+}
+
+.jytc-markdown ul,
+.jytc-markdown ol {
+  margin: 0 0 10px;
+  padding-left: 22px;
+}
+
+.jytc-markdown ul {
+  list-style-type: disc;
+}
+
+.jytc-markdown ol {
+  list-style-type: decimal;
+}
+
+.jytc-markdown li {
+  margin: 4px 0;
+}
+
+.jytc-markdown blockquote {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-left: 4px solid rgba(7, 94, 255, 0.45);
+  background: rgba(7, 94, 255, 0.05);
+  border-radius: 0 4px 4px 0;
+}
+
+.jytc-markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+
+.jytc-markdown th,
+.jytc-markdown td {
+  border: 1px solid var(--card-border-color);
+  padding: 7px 10px;
+  text-align: left;
+}
+
+.jytc-markdown th {
+  background: rgba(7, 94, 255, 0.06);
+  font-weight: 600;
+}
+
+/* Ant Design 按钮圆角与字体微调 */
+.jytc-root .ant-btn {
+  border-radius: 6px;
+}
+
+.jytc-root .jytc-filter-select .ant-select-selector {
+  border-radius: 6px !important;
+}
