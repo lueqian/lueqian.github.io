@@ -117,6 +117,16 @@ const PROTOTYPE_META = {
     badge: '核心主系统',
     isPrimary: true,
   },
+  'source-control-v2': {
+    title: '源头防控 2.0 优化原型',
+    desc: '聚焦重点账号与重点阵地单位级数量限额管控（跨任务去重、实时进度与双环节阻断），并含完整一级工作台与二级详情页。',
+    badge: '源头防控',
+  },
+  'police-opinion-co-dispose': {
+    title: '警舆同处流程原型',
+    desc: '支持公安网/互联网双端隔离、1:1 手动关联警情、通知中心、AI 关键词设计与 6 项端侧角色权限管理。',
+    badge: '警舆同处',
+  },
   'cross-tenant-flow': {
     title: '跨租户全流程业务协同',
     desc: '省厅、总队与基层单位跨租户任务流转、权限隔离与数据交互配置演示。',

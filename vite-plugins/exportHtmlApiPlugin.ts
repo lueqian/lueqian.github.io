@@ -306,7 +306,11 @@ function generateIndexHtml(entries: ExportEntry[], projectName: string): string 
   <title>${escapeHtml(projectName)} - 原型预览</title>
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+    }
     body {
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
       background: #f5f5f5;
