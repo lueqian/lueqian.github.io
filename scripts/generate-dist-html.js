@@ -117,6 +117,11 @@ const PROTOTYPE_META = {
     badge: '核心主系统',
     isPrimary: true,
   },
+  'yq-text-ai-workbench': {
+    title: '舆情文本AI研判与提示词调优工作台',
+    desc: '对齐修订版 AI 分析对接规范的纯文本舆情研判工作台，含舆情结果与人工评级对比、空文本兜底、提示词版本管理、API Key 渠道模型联动与单条试跑验证。',
+    badge: 'AI研判调优',
+  },
   'source-control-v2': {
     title: '源头防控 2.0 优化原型',
     desc: '聚焦重点账号与重点阵地单位级数量限额管控（跨任务去重、实时进度与双环节阻断），并含完整一级工作台与二级详情页。',
